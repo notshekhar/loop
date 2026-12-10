@@ -29,7 +29,7 @@ import {
 import { assembleTurnTools } from "./turn/tools";
 import { foldIntoCodeTool, isCodeModeOn } from "./turn/code-mode";
 import { buildTurnSystemPrompt, notePrefixChange } from "./turn/system-prompt";
-import { buildNativeAgentPrompt, forwardNativeProgress } from "./turn/native-agent";
+import { buildNativeAgentPrompt, forwardNativeProgress, mirrorNativeTodos } from "./turn/native-agent";
 import {
     compactBeforeFirstStep,
     commitRequestedBoundary,
@@ -272,6 +272,8 @@ async function streamTurn(
         // Not reported yet: the attempt loop may still recover from it.
         (err) => isRetryableStreamError(err) || (!overflow.recovered && isContextOverflowError(err)),
         () => midTurn.dueAt !== undefined,
+        // A checklist that failed to save must not fail the agent's turn.
+        (input) => void mirrorNativeTodos({ sessionId: session.id, session, emitter }, input).catch(() => {}),
     );
     const hooks = {
         toolsForTurn: turn.toolsForTurn,

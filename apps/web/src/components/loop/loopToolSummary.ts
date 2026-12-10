@@ -53,6 +53,8 @@ export function formatToolArgs(
       return typeof a.pattern === "string" ? a.pattern : "";
     case "websearch":
       return typeof a.query === "string" ? a.query : "";
+    case "ui":
+      return typeof a.title === "string" ? a.title : "";
     case "skill":
       return typeof a.name === "string" ? a.name : "";
     case "sql": {

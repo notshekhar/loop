@@ -43,9 +43,12 @@ import { pinSession } from "./sessionPaging.ts";
 import {
   onLiveTurnChange,
   readLiveTurn,
+  type LiveApproval,
   type LiveSubagentStep,
 } from "./liveTurn.ts";
 import { parsePartialInput } from "./streamingInput.ts";
+import { parsePartialJson } from "./partialJson.ts";
+import { UI_TOOL_NAME } from "../uiTool.ts";
 import { defaultLoopHost, type LoopHost } from "../transport.ts";
 import {
   isToolPart,
@@ -553,6 +556,16 @@ function pushCompactActivity(
   });
 }
 
+/** The input a call shows before it lands: a `ui` call's whole object so far, else the path. */
+function streamingInput(
+  toolName: string,
+  inputText: string | undefined,
+  fields: Record<string, string> | null,
+): unknown {
+  if (toolName === UI_TOOL_NAME) return inputText === undefined ? undefined : parsePartialJson(inputText);
+  return fields?.path === undefined ? undefined : { path: fields.path };
+}
+
 function pushToolActivity(
   out: Rows,
   options: {
@@ -858,8 +871,9 @@ function foldPart(
       createdAt: stamp,
       name: part.toolName,
       // Before the call lands there are no parsed args; the partial ones
-      // stand in, which is how a streaming `write` shows its path.
-      input: part.input ?? (fields?.path === undefined ? undefined : { path: fields.path }),
+      // stand in, which is how a streaming `write` shows its path and a
+      // streaming `ui` draws the part of itself that has arrived.
+      input: part.input ?? streamingInput(part.toolName, part.inputText, fields),
       ...(part.state === "output-available" ? { output: part.output } : {}),
       ...(part.state === "output-error" && part.errorText !== "Interrupted" ? { error: part.errorText } : {}),
       toolCallId: part.toolCallId,
@@ -955,11 +969,44 @@ function foldTrailer(transcript: Transcript, sessionId: string, position: FoldPo
       createdAt: order.next(Date.now()),
     });
   }
+  if (transcript.running) {
+    for (const approval of readLiveTurn(sessionId)?.approvals ?? []) {
+      out.activities.push(approvalActivity(approval, position.turnId ?? sessionId, position.turnId, order));
+    }
+  }
   // The checklist, emitted once and last, so the sidebar never reads a stale copy.
   if (transcript.todos.length > 0) {
     pushTodosActivity(out, position.turnId, order.current(), transcript.todos as readonly LoopTodo[]);
   }
   return out;
+}
+
+/**
+ * A prompt waiting on a decision, as the composer's approval panel reads it
+ * (derivePendingApprovals). Undecoded, like every trailer row: decodeRows
+ * brands the ids.
+ */
+function approvalActivity(
+  approval: LiveApproval,
+  rowPrefix: string,
+  turnId: FoldPosition["turnId"],
+  order: EmitOrder,
+): Rows["activities"][number] {
+  return {
+    id: `${rowPrefix}-${approval.approvalId}`,
+    tone: "approval",
+    kind: "approval.requested",
+    summary: approval.title ?? approval.command,
+    payload: {
+      requestId: approval.approvalId,
+      requestKind: approval.kind,
+      detail: approval.command,
+      ...(approval.title ? { title: approval.title } : {}),
+      choices: approval.choices,
+    },
+    turnId,
+    createdAt: order.next(Date.now()),
+  };
 }
 
 /**

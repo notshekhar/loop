@@ -7,6 +7,7 @@ import {
 } from "../../session-logic";
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import { loopToolOf } from "../loop/loopEntry";
+import { UI_TOOL_NAME } from "../../loop/uiTool";
 import { isGroupableTool } from "../loop/loopVerbGroup";
 import { type MessageId, type OrchestrationLatestTurn, type TurnId } from "@loop/contracts";
 
@@ -674,8 +675,11 @@ function deriveWorkingLabel(
       ?.tool;
     if (!tool || typeof tool.name !== "string") return undefined;
     // Only a call still in flight names itself. A settled one means the model
-    // has the result back and is composing whatever comes next.
-    return tool.isPartial === true ? `Running ${tool.name}` : "Generating";
+    // has the result back and is composing whatever comes next. A `ui` call
+    // never names itself: its row is the UI drawing in, which says it already.
+    return tool.isPartial === true && tool.name !== UI_TOOL_NAME
+      ? `Running ${tool.name}`
+      : "Generating";
   }
   return undefined;
 }

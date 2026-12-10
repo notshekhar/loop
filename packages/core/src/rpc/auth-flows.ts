@@ -132,6 +132,8 @@ export interface ProviderDescriptor {
     /** Custom gateways only — enough to describe the endpoint in the UI. */
     readonly baseURL?: string;
     readonly sdk?: string;
+    /** Native agents only: whether the agent's CLI is on this machine (`authorized` = it is also signed in). */
+    readonly installed?: boolean;
 }
 
 /**
@@ -204,15 +206,10 @@ export function listProviderDescriptors(): ProviderDescriptor[] {
     // Native agents never had a login, so they are not BUILTIN_PROVIDER_IDS;
     // they are listed so a settings screen can show (and re-check) whether
     // the CLI is installed and signed in on this machine.
-    const natives = NATIVE_AGENT_PROVIDERS.map(
-        (id): ProviderDescriptor => ({
-            id,
-            kind: "builtin",
-            authorized: peekNativeAgent(id).loggedIn,
-            mode: "missing",
-            methods: ["detect"],
-        }),
-    );
+    const natives = NATIVE_AGENT_PROVIDERS.map((id): ProviderDescriptor => {
+        const { installed, loggedIn } = peekNativeAgent(id);
+        return { id, kind: "builtin", authorized: loggedIn, mode: "missing", methods: ["detect"], installed };
+    });
 
     return [...merged, ...natives, ...customs, ...extensions];
 }

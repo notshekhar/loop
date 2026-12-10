@@ -5211,13 +5211,20 @@ function ChatViewContent(props: ChatViewProps) {
     }
   };
 
-  const onSubmitPlanFollowUp = useCallback(
+  /**
+   * Send `text` as the next user turn without going through the composer: a
+   * plan follow-up, or what a `ui` tool's submit button produced. Only a plan
+   * follow-up links the turn to the plan and opens the plan sidebar.
+   */
+  const sendTextTurn = useCallback(
     async ({
       text,
       interactionMode: nextInteractionMode,
+      planFollowUp,
     }: {
       text: string;
       interactionMode: "default" | "plan";
+      planFollowUp: boolean;
     }) => {
       if (
         !activeThread ||
@@ -5317,7 +5324,7 @@ function ChatViewContent(props: ChatViewProps) {
             titleSeed: activeThread.title,
             runtimeMode,
             interactionMode: nextInteractionMode,
-            ...(nextInteractionMode === "default" && activeProposedPlan
+            ...(planFollowUp && nextInteractionMode === "default" && activeProposedPlan
               ? {
                   sourceProposedPlan: {
                     threadId: activeThread.id,
@@ -5335,7 +5342,7 @@ function ChatViewContent(props: ChatViewProps) {
         // Optimistically open the plan sidebar when implementing (not refining).
         // "default" mode here means the agent is executing the plan, which produces
         // step-tracking activities that the sidebar will display.
-        if (nextInteractionMode === "default" && autoOpenPlanSidebar) {
+        if (planFollowUp && nextInteractionMode === "default" && autoOpenPlanSidebar) {
           planSidebarDismissedForTurnRef.current = null;
           if (activeThreadRef) {
             useRightPanelStore.getState().open(activeThreadRef, "plan");
@@ -5355,7 +5362,11 @@ function ChatViewContent(props: ChatViewProps) {
         const error = squashAtomCommandFailure(failure);
         setThreadError(
           threadIdForSend,
-          error instanceof Error ? error.message : "Failed to send plan follow-up.",
+          error instanceof Error
+            ? error.message
+            : planFollowUp
+              ? "Failed to send plan follow-up."
+              : "Failed to send.",
         );
       }
       sendInFlightRef.current = false;
@@ -5379,6 +5390,20 @@ function ChatViewContent(props: ChatViewProps) {
       environmentId,
       composerRef,
     ],
+  );
+
+  const onSubmitPlanFollowUp = useCallback(
+    (args: { text: string; interactionMode: "default" | "plan" }) =>
+      sendTextTurn({ ...args, planFollowUp: true }),
+    [sendTextTurn],
+  );
+
+  /** A `ui` tool's submit button: its message goes out like one the user typed. */
+  const onSubmitUi = useCallback(
+    (text: string) => {
+      void sendTextTurn({ text, interactionMode, planFollowUp: false });
+    },
+    [sendTextTurn, interactionMode],
   );
 
   const onImplementPlanInNewThread = useCallback(async () => {
@@ -5948,6 +5973,7 @@ function ChatViewContent(props: ChatViewProps) {
                   onOpenTurnDiff={onOpenTurnDiff}
                   revertTurnCountByUserMessageId={revertTurnCountByUserMessageId}
                   onRevertUserMessage={onRevertUserMessage}
+                  onSubmitUi={onSubmitUi}
                   isRevertingCheckpoint={isRevertingCheckpoint}
                   onImageExpand={onExpandTimelineImage}
                   markdownCwd={gitCwd ?? undefined}

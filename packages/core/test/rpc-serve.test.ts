@@ -27,6 +27,7 @@ const { getOrCreateServeToken, isLoopbackHost, remoteTerminalFor, startWebServer
 const { writeAttachmentPayloads, RpcServer } = await import("../src/rpc/server");
 const { MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION } = await import("../src/rpc/protocol");
 const { SessionManager } = await import("../src/sessions");
+const { isUiAvailable, setUiAvailable } = await import("../src/tools/ui/surface");
 import type { ServeHandle } from "../src/rpc/serve";
 
 /** In-memory transport for driving an RpcServer directly. */
@@ -230,6 +231,20 @@ describe("multi-client broadcast + seq replay", () => {
 
 // Turn events reach a session's subscribers; `session.status` reaches every
 // client, so a list elsewhere learns that a turn started or ended.
+// The `ui` tool is offered only where something can draw it: the desktop and
+// web apps (`loop rpc`, `loop serve`) can, a Telegram chat cannot.
+describe("ui surface", () => {
+    afterAll(() => setUiAvailable(false));
+
+    test("a server whose clients draw UIs says so; any other leaves it off", () => {
+        setUiAvailable(false);
+        new RpcServer({ askBridge: false, approvalBridge: false }).dispose();
+        expect(isUiAvailable()).toBe(false);
+        new RpcServer({ askBridge: false, approvalBridge: false, uiSurface: true }).dispose();
+        expect(isUiAvailable()).toBe(true);
+    });
+});
+
 // The handshake (protocol.ts), on a real server.
 describe("hello", () => {
     const say = async (protocol: unknown) => {
@@ -606,7 +621,7 @@ describe("startWebServer", () => {
         // Every setting that gates a TOOL has to reach the web/desktop panel
         // too, or the feature can be switched off in the terminal and nowhere
         // else. backgroundShells was added to the TUI list and missed here.
-        for (const key of ["webSearch", "todos", "artifacts", "backgroundShells", "subagents", "mcp"]) {
+        for (const key of ["webSearch", "todos", "artifacts", "backgroundShells", "subagents", "mcp", "bashApprove"]) {
             expect(list.find((s) => s.key === key)).toBeDefined();
         }
         expect(list.find((s) => s.key === "backgroundShells")?.value).toBe(false); // opt-in, default off

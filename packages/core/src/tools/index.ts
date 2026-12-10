@@ -133,8 +133,10 @@ export {
 // Bash approval prompt (bashApprove setting): the CLI registers its UI bridge
 // at startup; without one the setting is inert (print mode / RPC).
 export {
+    approvalChoices,
     getBashApprovalBridge,
     setBashApprovalBridge,
+    type ApprovalChoice,
     type ApprovalKind,
     type BashApprovalBridge,
     type BashApprovalDecision,
@@ -234,6 +236,9 @@ export {
     type AskQuestion,
     type AskUserBridge,
 } from "./ask-bridge";
+// ui tool: conditionally attached in runTurn, gated on the `ui` setting
+// (default off) + a live UI bridge, like ask — only the TUI can draw a spec.
+export * from "./ui";
 
 export {
     createBashTool,

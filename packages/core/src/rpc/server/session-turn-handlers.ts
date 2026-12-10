@@ -7,9 +7,9 @@ import { broadcast } from "./event-stream";
 import { turnChoices } from "./turns";
 import type { HandlerTable, RpcHost } from "./rpc-host";
 
-type TurnHost = Pick<RpcHost, "contexts" | "turns" | "asks" | "announce">;
+type TurnHost = Pick<RpcHost, "contexts" | "turns" | "asks" | "approvals" | "announce">;
 
-/** Turns: sending, side questions, stopping, compacting, answering — and the teams that run them. */
+/** Turns: sending, side questions, stopping, compacting, answering, approving — and the teams that run them. */
 export function sessionTurnHandlers(host: TurnHost): HandlerTable {
     return {
         "session.send": (params) => sendTurn(host, params),
@@ -23,6 +23,7 @@ export function sessionTurnHandlers(host: TurnHost): HandlerTable {
         },
         "session.compact": (params) => compactSession(host, params),
         "session.answer": (params) => host.asks.answer(params),
+        "session.approve": (params) => host.approvals.approve(params),
         ...teamHandlers(host),
     };
 }

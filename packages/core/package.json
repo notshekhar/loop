@@ -58,6 +58,8 @@
     "@ai-sdk/xai": "^4.0.53",
     "@aws-sdk/credential-providers": "^3.1101.0",
     "@earendil-works/pi-codemode": "1.6.0",
+    "@json-render/core": "0.24.0",
+    "@json-render/tui": "0.24.0",
     "@notshekhar/loop-sandbox": "*",
     "@openrouter/ai-sdk-provider": "^3.0.0",
     "@xterm/headless": "^6.0.0",

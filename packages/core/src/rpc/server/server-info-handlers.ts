@@ -27,6 +27,7 @@ const RPC_METHODS = [
     "session.detach",
     "session.delete",
     "session.answer",
+    "session.approve",
     "session.tree",
     "session.branch",
     "session.fork",

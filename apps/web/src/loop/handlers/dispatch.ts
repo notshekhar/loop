@@ -12,7 +12,7 @@
  * what the shell hands out), so the table maps between the two — and it
  * outlives the process, because the client id is in the URL.
  */
-import type { ClientOrchestrationCommand } from "@loop/contracts";
+import type { ClientOrchestrationCommand, ProviderApprovalDecision } from "@loop/contracts";
 import * as Effect from "effect/Effect";
 
 import { forgetAddedProject, rememberAddedProject } from "./addedProjects.ts";
@@ -21,6 +21,7 @@ import { fromInstanceId } from "./ids.ts";
 import {
   abandonLiveTurn,
   beginLiveTurn,
+  clearLiveApproval,
   clearLiveAsk,
   notifyThreadChanged,
   onLiveTurnChange,
@@ -43,6 +44,15 @@ import { defaultLoopHost, type LoopHost } from "../transport.ts";
  * in this app, forever. The oldest are dropped first, and losing one only
  * costs a stale URL, which is where this started.
  */
+/** The approval panel's decisions in loop's terms; "cancel" refuses, then stops the turn. */
+const LOOP_APPROVAL_DECISION: Record<ProviderApprovalDecision, "once" | "always" | "never" | "deny"> = {
+  accept: "once",
+  acceptForSession: "always",
+  declineAlways: "never",
+  decline: "deny",
+  cancel: "deny",
+};
+
 const BINDINGS_STORAGE_KEY = "loop:thread-bindings";
 const MAX_BINDINGS = 500;
 
@@ -758,6 +768,16 @@ async function run(
         answers: ordered,
       });
       clearLiveAsk(loopSessionIdFor(command.threadId));
+      return { sequence: 0 };
+    }
+
+    case "thread.approval.respond": {
+      // loop's approval relay (rpc/server/approvals.ts) is waiting on this.
+      const decision = LOOP_APPROVAL_DECISION[command.decision];
+      const sessionId = loopSessionIdFor(command.threadId);
+      await host.call("session.approve", { approvalId: command.requestId, decision });
+      clearLiveApproval(sessionId, command.requestId);
+      if (command.decision === "cancel") await host.call("session.cancel", { sessionId });
       return { sequence: 0 };
     }
 

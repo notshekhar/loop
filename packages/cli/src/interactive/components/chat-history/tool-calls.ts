@@ -29,6 +29,10 @@ export class PendingToolCalls {
         this.pending.get(toolCallId)?.updateStreamingInput(fields);
     }
 
+    updateArgsStream(toolCallId: string, args: Record<string, unknown>): void {
+        this.pending.get(toolCallId)?.updateStreamingArgs(args);
+    }
+
     updateProgress(toolCallId: string, text: string): void {
         this.pending.get(toolCallId)?.updateResult({ content: [{ type: "text", text }], isError: false }, true);
     }

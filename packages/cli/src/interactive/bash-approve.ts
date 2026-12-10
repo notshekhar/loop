@@ -12,7 +12,12 @@
  * taken away by a remote decision that hasn't been made.
  */
 import { Container, SelectList, type SelectItem, Text } from "@notshekhar/loop-tui";
-import type { BashApprovalBridge, BashApprovalDecision, BashApprovalRequest } from "@notshekhar/loop-core";
+import {
+    approvalChoices,
+    type BashApprovalBridge,
+    type BashApprovalDecision,
+    type BashApprovalRequest,
+} from "@notshekhar/loop-core";
 import { cmux, type CmuxPermissionMode } from "./cmux-reporter";
 import type { SelectorHost } from "./selectors";
 import { DynamicBorder } from "./ui/messages";
@@ -37,22 +42,6 @@ function fromCmuxMode(mode: CmuxPermissionMode, canPersist: boolean): BashApprov
     }
 }
 
-/**
- * The persisted choices. Bash patterns are loop's own (per-project grants,
- * the denylist); an agent-tool's are rules the agent itself keeps, and it can
- * only keep allow rules — so there is no "never" for those.
- */
-function persistItems(kind: string, patterns: string[]): SelectItem[] {
-    const list = patterns.join(", ");
-    if (kind === "tool") {
-        return [{ value: "always", label: "always allow", description: `the agent stops asking for: ${list}` }];
-    }
-    return [
-        { value: "always", label: "always allow (this project)", description: `stop asking here for: ${list}` },
-        { value: "never", label: "never allow", description: `refuse and add to the denylist: ${list}` },
-    ];
-}
-
 /** Keep the prompt compact: at most this many command lines, each capped. */
 const MAX_COMMAND_LINES = 6;
 const MAX_LINE_CHARS = 100;
@@ -61,29 +50,12 @@ export function createBashApprovalBridge(host: SelectorHost): BashApprovalBridge
     const showPrompt = (req: BashApprovalRequest, signal: AbortSignal | undefined): Promise<BashApprovalDecision> =>
         new Promise((resolve) => {
             const kind = req.kind ?? "bash";
-            // Path/plan prompts are once-or-deny only; bash and agent-tool
-            // prompts offer the persisted always/never pair when there are
-            // patterns to remember.
-            const persistable = (kind === "bash" || kind === "tool") && req.patterns.length > 0;
-            const onceLabel = kind === "bash" ? "allow once" : kind === "exit-plan" ? "implement it" : "allow";
-            const items: SelectItem[] = [
-                {
-                    value: "once",
-                    label: onceLabel,
-                    description:
-                        kind === "exit-plan"
-                            ? "approve the plan — plan mode off, the agent builds it now"
-                            : "approve this time; ask again next time",
-                },
-                ...(persistable ? persistItems(kind, req.patterns) : []),
-                kind === "exit-plan"
-                    ? {
-                          value: "deny",
-                          label: "keep planning",
-                          description: "stay in plan mode — tell the agent what to change",
-                      }
-                    : { value: "deny", label: "deny", description: "refuse — the agent is told you declined" },
-            ];
+            // The same answers the desktop app offers (approvalChoices).
+            const items: SelectItem[] = approvalChoices(req).map((c) => ({
+                value: c.decision,
+                label: c.label,
+                description: c.description,
+            }));
             const headline =
                 kind === "path"
                     ? " [permission] allow this file access?"

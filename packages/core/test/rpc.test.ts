@@ -909,6 +909,112 @@ describe("rpc: the ask tool", () => {
     });
 });
 
+describe("rpc: approval prompts", () => {
+    /** Run `during` inside a turn of a fresh session, so the session context is set. */
+    async function insideTurn(during: () => Promise<void>) {
+        const h = harness();
+        const created = await h.call("session.create", { cwd: CWD, provider: "anthropic", model: MODEL });
+        let done = false;
+        doStreamImpl = async () => {
+            await during();
+            done = true;
+            return textTurn("done");
+        };
+        await h.call("session.send", { sessionId: created.result.sessionId, input: "hi" });
+        return { ...h, sessionId: created.result.sessionId as string, finished: () => done };
+    }
+
+    const prompted = (events: () => Array<{ part: { type: string; data?: unknown } }>) =>
+        events()
+            .filter((p) => p.part.type === "approval")
+            .map((p) => p.part.data as { approvalId: string; kind: string; command: string; choices: Array<{ decision: string }> });
+
+    test("with approvals on, a bash command asks the client, and always is remembered", async () => {
+        const { gateBashCommand } = await import("../src/tools/utils/bash-gate");
+        const h = harness();
+        await h.call("settings.set", { key: "bashApprove", value: true });
+        const runs: string[] = [];
+        const t = await insideTurn(async () => {
+            await gateBashCommand("make deploy", { cwd: CWD });
+            runs.push("first");
+            await gateBashCommand("make deploy", { cwd: CWD });
+            runs.push("second");
+        });
+
+        await until(() => prompted(t.events).length > 0);
+        const [asked] = prompted(t.events);
+        expect(asked.kind).toBe("bash");
+        expect(asked.command).toBe("make deploy");
+        expect(asked.choices.map((c) => c.decision)).toEqual(["once", "always", "never", "deny"]);
+
+        expect((await t.call("session.approve", { approvalId: asked.approvalId, decision: "always" })).result.ok).toBe(true);
+        await until(t.finished);
+        expect(runs).toEqual(["first", "second"]);
+        // Remembered: the second run asked nothing, and every window was told the first was settled.
+        expect(prompted(t.events)).toHaveLength(1);
+        expect(t.events().some((p) => p.part.type === "approval-settled")).toBe(true);
+        await h.call("settings.set", { key: "bashApprove", value: false });
+    });
+
+    test("deny refuses the command, and the agent is told", async () => {
+        const { getBashApprovalBridge } = await import("../src/tools/approval-bridge");
+        let decision: unknown;
+        const t = await insideTurn(async () => {
+            decision = await getBashApprovalBridge()!.confirm({ kind: "tool", command: "WebFetch(example.com)", cwd: CWD, patterns: ["WebFetch(domain:example.com)"] });
+        });
+        await until(() => prompted(t.events).length > 0);
+        const [asked] = prompted(t.events);
+        // An agent keeps only allow rules: no "never" for its tools.
+        expect(asked.choices.map((c) => c.decision)).toEqual(["once", "always", "deny"]);
+        await t.call("session.approve", { approvalId: asked.approvalId, decision: "deny" });
+        await until(t.finished);
+        expect(decision).toBe("deny");
+    });
+
+    test("refuses rather than hanging when nobody is watching", async () => {
+        const { getBashApprovalBridge } = await import("../src/tools/approval-bridge");
+        expect(await getBashApprovalBridge()!.confirm({ command: "ls", cwd: CWD, patterns: [] })).toBe("deny");
+    });
+
+    test("an unknown id or decision is reported, not thrown", async () => {
+        const { call } = harness();
+        expect((await call("session.approve", { approvalId: "approval-999", decision: "once" })).result.ok).toBe(false);
+        expect((await call("session.approve", { approvalId: "approval-1", decision: "yes please" })).result.ok).toBe(false);
+    });
+});
+
+describe("rpc: a native agent's own todo list", () => {
+    test("becomes loop's checklist — the event clients draw it from, and the saved session", async () => {
+        // What a native provider streams for Claude Code's TodoWrite or Codex's plan.
+        const plan = { todos: [{ step: "Read the code", status: "completed" }, { step: "Fix it", status: "inProgress" }] };
+        doStreamImpl = async () =>
+            streamOf([
+                { type: "tool-input-start", id: "p1", toolName: "todo", providerExecuted: true, dynamic: true },
+                { type: "tool-input-end", id: "p1" },
+                { type: "tool-call", toolCallId: "p1", toolName: "todo", input: JSON.stringify(plan), providerExecuted: true, dynamic: true },
+                { type: "tool-result", toolCallId: "p1", toolName: "todo", result: "ok", dynamic: true },
+                { type: "text-start", id: "t0" },
+                { type: "text-delta", id: "t0", delta: "on it" },
+                { type: "text-end", id: "t0" },
+                { type: "finish", finishReason: { unified: "stop", raw: "end_turn" }, usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } },
+            ]);
+        const { call, events } = harness();
+        const created = await call("session.create", { cwd: CWD, provider: "anthropic", model: MODEL });
+        const sessionId = created.result.sessionId as string;
+        await call("session.send", { sessionId, input: "fix it" });
+        await until(() => events().some((p) => p.sessionId === sessionId && p.part.type === "finish"));
+
+        const update = events().find((p) => p.part.type === "todo-update")?.part.data as { items: unknown[] } | undefined;
+        const expected = [
+            { content: "Read the code", status: "completed" },
+            { content: "Fix it", status: "in_progress" },
+        ];
+        expect(update?.items).toEqual(expected);
+        const { getSessionTodos } = await import("../src/tools/todo");
+        expect(getSessionTodos(sessionId)).toEqual(expected);
+    });
+});
+
 describe("rpc mcp", () => {
     test("mcp.list reports the master switch, the project config path, and that nothing is connected yet", async () => {
         // Deliberately does not connect: listing must draw immediately, and a

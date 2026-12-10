@@ -134,6 +134,8 @@ export const ProviderApprovalDecision = Schema.Literals([
   "acceptForSession",
   "decline",
   "cancel",
+  // loop's "never allow": refuse, and add the command to the denylist.
+  "declineAlways",
 ]);
 export type ProviderApprovalDecision = typeof ProviderApprovalDecision.Type;
 export const ProviderUserInputAnswers = Schema.Record(Schema.String, Schema.Unknown);

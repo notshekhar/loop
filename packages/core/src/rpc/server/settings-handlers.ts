@@ -54,9 +54,22 @@ const WEB_SETTINGS: ReadonlyArray<{ key: keyof AppSettings; label: string; descr
         def: false,
     },
     {
+        key: "ui",
+        label: "custom UI",
+        description: "the agent draws charts, tables, dashboards and forms right in the chat",
+        def: false,
+    },
+    {
         key: "artifacts",
         label: "artifacts",
         description: "let the agent publish documents it writes as pages you can open",
+        def: false,
+    },
+    {
+        key: "bashApprove",
+        label: "approvals",
+        description:
+            "ask before bash commands and before Claude Code's and Codex's own tools — allow once, always or deny",
         def: false,
     },
     { key: "reminders", label: "reminders", description: "fire /reminder alerts", def: true },

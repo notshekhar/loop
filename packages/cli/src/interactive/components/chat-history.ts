@@ -309,6 +309,31 @@ export class ChatHistory extends Container {
         this.toolCalls.updateInputStream(toolCallId, fields);
     }
 
+    /**
+     * A click at a line of the last render: hand it to the custom UI drawn
+     * there, if any. True when it landed on one of that UI's widgets.
+     */
+    clickUiAt(line: number, col: number): boolean {
+        const row = this.toolRowAt(line);
+        return row ? row.comp.uiClick(row.offset, col) : false;
+    }
+
+    /** Whether a custom UI's clickable widget is drawn at a line/column of the last render. */
+    hasUiWidgetAt(line: number, col: number): boolean {
+        const row = this.toolRowAt(line);
+        return row ? row.comp.hasUiWidgetAt(row.offset, col) : false;
+    }
+
+    private toolRowAt(line: number): { comp: ToolExecutionComponent; offset: number } | null {
+        const hit = this.selection.entryAtLine(line);
+        return hit?.comp instanceof ToolExecutionComponent ? { comp: hit.comp, offset: hit.offset } : null;
+    }
+
+    /** Live args of a still-streaming call whose whole input is the content (ui: the spec so far). */
+    updateToolArgsStream(toolCallId: string, args: Record<string, unknown>): void {
+        this.toolCalls.updateArgsStream(toolCallId, args);
+    }
+
     /** Live partial output (subagent streaming) — keeps the component pending. */
     updateToolProgress(toolCallId: string, text: string): void {
         this.toolCalls.updateProgress(toolCallId, text);

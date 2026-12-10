@@ -2,8 +2,10 @@
  * UI bridge for tool approval prompts. Core cannot depend on the CLI's TUI,
  * so the interactive confirm flow is injected here at startup, exactly like
  * the ask tool's bridge. The registry doubles as the availability signal:
- * print mode / RPC never register a bridge, so prompting features are inert
- * there (ask permission rules fail closed with a refusal instead).
+ * print mode never registers a bridge, so prompting features are inert there
+ * (ask permission rules fail closed with a refusal instead). `loop rpc` /
+ * `loop serve` register one that puts the prompt to the desktop and web
+ * clients (rpc/server/approvals.ts).
  *
  * One bridge serves every prompt kind — bash commands (the original
  * bashApprove flow), path-rule prompts on file tools, the plan-mode
@@ -58,4 +60,60 @@ export function setBashApprovalBridge(b: BashApprovalBridge | null): void {
 
 export function getBashApprovalBridge(): BashApprovalBridge | null {
     return bridge;
+}
+
+/** One answer a prompt offers — the same list in the terminal and the desktop app. */
+export interface ApprovalChoice {
+    decision: BashApprovalDecision;
+    label: string;
+    description: string;
+}
+
+/**
+ * What a prompt offers. Bash and agent-tool prompts add the remembered
+ * always (and, for bash, never) when there are patterns to remember; an
+ * agent keeps only allow rules, so an agent tool has no "never". Path and
+ * plan prompts are once-or-deny.
+ */
+export function approvalChoices(req: BashApprovalRequest): ApprovalChoice[] {
+    const kind = req.kind ?? "bash";
+    const persistable = (kind === "bash" || kind === "tool") && req.patterns.length > 0;
+    return [onceChoice(kind), ...(persistable ? rememberedChoices(kind, req.patterns) : []), denyChoice(kind)];
+}
+
+function onceChoice(kind: ApprovalKind): ApprovalChoice {
+    if (kind === "exit-plan") {
+        return {
+            decision: "once",
+            label: "implement it",
+            description: "approve the plan — plan mode off, the agent builds it now",
+        };
+    }
+    return {
+        decision: "once",
+        label: kind === "bash" ? "allow once" : "allow",
+        description: "approve this time; ask again next time",
+    };
+}
+
+function rememberedChoices(kind: ApprovalKind, patterns: readonly string[]): ApprovalChoice[] {
+    const list = patterns.join(", ");
+    if (kind === "tool") {
+        return [{ decision: "always", label: "always allow", description: `the agent stops asking for: ${list}` }];
+    }
+    return [
+        { decision: "always", label: "always allow (this project)", description: `stop asking here for: ${list}` },
+        { decision: "never", label: "never allow", description: `refuse and add to the denylist: ${list}` },
+    ];
+}
+
+function denyChoice(kind: ApprovalKind): ApprovalChoice {
+    if (kind === "exit-plan") {
+        return {
+            decision: "deny",
+            label: "keep planning",
+            description: "stay in plan mode — tell the agent what to change",
+        };
+    }
+    return { decision: "deny", label: "deny", description: "refuse — the agent is told you declined" };
 }

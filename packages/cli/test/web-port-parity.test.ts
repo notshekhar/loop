@@ -1,5 +1,5 @@
 /**
- * The two modules apps/web ports from here, held to the CLI's behaviour.
+ * The modules apps/web ports from here, held to the CLI's behaviour.
  *
  * apps/web is a browser bundle and imports nothing from packages/*, so the
  * verb-group vocabulary and the streaming-input parser exist twice on purpose —
@@ -19,6 +19,8 @@ import * as cliVerbGroup from "../src/interactive/ui/verb-group";
 import * as cliStreaming from "../src/interactive/ui/streaming-input";
 import * as webVerbGroup from "../../../apps/web/src/components/loop/loopVerbGroup";
 import * as webStreaming from "../../../apps/web/src/loop/handlers/streamingInput";
+import * as webUiTool from "../../../apps/web/src/loop/uiTool";
+import { formatUiSubmission, UI_TOOL_NAME } from "@notshekhar/loop-core";
 
 /** Every builtin, plus the shapes the classifier has to handle by rule. */
 const TOOL_NAMES = [
@@ -41,6 +43,7 @@ const TOOL_NAMES = [
     "skill",
     "artifact",
     "ask",
+    "ui",
     "plan",
     "enter_plan_mode",
     "exit_plan_mode",
@@ -125,6 +128,16 @@ describe("streaming-input parity with the apps/web port", () => {
                     out: cliStreaming.parsePartialEditInput(prefix),
                 });
             }
+        }
+    });
+});
+
+describe("ui tool parity with the apps/web port", () => {
+    test("the same name, and a submitted UI sends the same message", () => {
+        expect(webUiTool.UI_TOOL_NAME).toBe(UI_TOOL_NAME);
+        const submissions = [{ state: {} }, { result: { plan: "team" }, state: { name: "a\nb", picks: [1, 2] } }];
+        for (const submission of submissions) {
+            expect(webUiTool.formatUiSubmission("Sign up", submission)).toBe(formatUiSubmission("Sign up", submission));
         }
     });
 });

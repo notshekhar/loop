@@ -190,6 +190,25 @@ export interface LiveAsk {
   }[];
 }
 
+/** One answer an approval prompt offers, as loop words it (approvalChoices in core). */
+export interface LiveApprovalChoice {
+  readonly decision: "once" | "always" | "never" | "deny";
+  readonly label: string;
+  readonly description: string;
+}
+
+/** A prompt the agent is waiting on, from loop's `approval` event. */
+export interface LiveApproval {
+  readonly approvalId: string;
+  /** bash · path (file access) · plan · exit-plan · tool (a native agent's own tool). */
+  readonly kind: string;
+  /** The command, the file path, the plan, or the agent's tool call. */
+  readonly command: string;
+  readonly patterns: readonly string[];
+  readonly title?: string;
+  readonly choices: readonly LiveApprovalChoice[];
+}
+
 export interface LiveTurn {
   /** Assistant text runs, in the order they were written. */
   readonly texts: LiveText[];
@@ -203,6 +222,8 @@ export interface LiveTurn {
   recap?: string;
   /** Set while the agent is waiting on an answer; cleared when one is sent. */
   ask?: LiveAsk;
+  /** Prompts waiting on a decision, oldest first; each leaves when answered. */
+  approvals?: LiveApproval[];
   /** Compactions during this turn, in order. */
   readonly compactions: LiveCompaction[];
   /** Hook output during this turn, in order. */
@@ -293,7 +314,7 @@ type Listener = (sessionId: string, structural: boolean, lifecycle: boolean) => 
 /** What the session list shows of a turn, to tell a lifecycle change from content. */
 const lifecycleShown = new Map<string, string>();
 function lifecycleOf(turn: LiveTurn | undefined): string {
-  return turn === undefined ? "none" : `${turn.running ? "running" : "ended"}:${turn.ask ? "ask" : ""}`;
+  return turn === undefined ? "none" : `${turn.running ? "running" : "ended"}:${turn.ask ? "ask" : ""}:${turn.approvals?.length ?? 0}`;
 }
 /** Record what is shown now; true when it differs from what was shown before. */
 function lifecycleMoved(sessionId: string): boolean {
@@ -429,6 +450,7 @@ function closeTurn(turn: LiveTurn): void {
   if (text) text.open = false;
   // A turn cannot end still waiting on an answer.
   delete turn.ask;
+  delete turn.approvals;
   // Close anything still open, or a thinking block that was interrupted
   // by the turn ending would stream a spinner forever.
   const open = turn.thinking[turn.thinking.length - 1];
@@ -800,6 +822,18 @@ function apply(sessionId: string, part: LoopTurnPart): void {
         turn.ask = record;
       });
       return;
+    case "approval":
+      touch(sessionId, (turn) => {
+        const record = data as LiveApproval | undefined;
+        if (!record?.approvalId || !Array.isArray(record.choices)) return;
+        turn.approvals = [...(turn.approvals ?? []), record];
+      });
+      return;
+    case "approval-settled": {
+      const approvalId = (data as { approvalId?: unknown } | undefined)?.approvalId;
+      if (typeof approvalId === "string") clearLiveApproval(sessionId, approvalId);
+      return;
+    }
     case "data-recap":
       touch(sessionId, (turn) => {
         const record = data as { text?: string };
@@ -1083,6 +1117,14 @@ export function clearLiveAsk(sessionId: string): void {
   if (!turn?.ask) return;
   touch(sessionId, (current) => {
     delete current.ask;
+  });
+}
+
+/** Drop an approval prompt once its decision has been sent to loop. */
+export function clearLiveApproval(sessionId: string, approvalId: string): void {
+  if (!turns.get(sessionId)?.approvals?.some((a) => a.approvalId === approvalId)) return;
+  touch(sessionId, (current) => {
+    current.approvals = (current.approvals ?? []).filter((a) => a.approvalId !== approvalId);
   });
 }
 

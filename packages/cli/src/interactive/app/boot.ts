@@ -191,6 +191,7 @@ function createSlots(
         cycleCustomAgent:
             agentExists(savedAgent) && (!isBuiltinAgent(savedAgent) || isHiddenAgent(savedAgent)) ? savedAgent : null,
         scrollbackFocus: false,
+        uiKeyboard: null,
         pinnedInput: Boolean(settingsStore.get("pinnedInput")),
         lastQuitPressAt: 0,
         timerEndsAt: null,

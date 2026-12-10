@@ -104,6 +104,8 @@ const DEFAULT_INFO = {
  * the saved branch, then `events` applied in order — so a turn can be
  * described mid-flight (`running: true`) or after it settled.
  */
+const LIVE_ONLY_EVENTS = new Set(["ask", "approval", "approval-settled"]);
+
 export async function renderTranscript(input: {
   readonly history?: readonly unknown[];
   readonly events?: readonly LoopEventPart[];
@@ -139,8 +141,8 @@ export async function renderTranscript(input: {
       running: events.length === 0 && input.running === true,
     });
     transcript = applyEvents(transcript, events);
-    // A pending question is not a turn event; the live-turn tracker holds it.
-    for (const event of events) if (event.type === "ask") applyLoopEvent(sessionId, event);
+    // Pending questions and approvals are not turn events; the live-turn tracker holds them.
+    for (const event of events) if (LIVE_ONLY_EVENTS.has(event.type)) applyLoopEvent(sessionId, event);
     if (events.length > 0 && input.running === false) {
       transcript = applyEvent(transcript, { type: "finish", data: {} });
       transcript = applyEvent(transcript, { type: "session-running", data: { running: false } });

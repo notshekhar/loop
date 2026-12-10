@@ -9,6 +9,7 @@ import type { UsageBlock } from "../../types";
 import { toolInputDeltaEvent, toolInputStartEvent, type TurnEmitter } from "../events";
 import type { StepBilling } from "../model-call";
 import { ProviderExecutedTail } from "../provider-executed-tail";
+import { TODO_TOOL_NAME } from "../../tools/todo";
 import type { StepPersister } from "./step-persistence";
 
 type StreamPart = TextStreamPart<ToolSet>;
@@ -55,6 +56,8 @@ export class TurnStreamState {
         private readonly recoverable: (err: unknown) => boolean,
         /** Whether the stream was stopped for a mid-turn compaction. */
         private readonly compactionDue: () => boolean,
+        /** A `todo` call the provider ran itself — a native agent's own list. */
+        private readonly onProviderTodo: (input: unknown) => void = () => {},
     ) {}
 
     /** Text or reasoning of the interrupted step has streamed. */
@@ -99,6 +102,7 @@ export class TurnStreamState {
                 return;
             case "tool-call":
                 if (part.toolName) this.toolsUsed.push(part.toolName);
+                if (part.providerExecuted === true && part.toolName === TODO_TOOL_NAME) this.onProviderTodo(part.input);
                 this.providerTail.toolCall(part);
                 this.emitter.emit("tool-call", part);
                 return;

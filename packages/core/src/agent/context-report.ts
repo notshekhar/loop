@@ -13,13 +13,16 @@ import { getExtensionHost } from "../extensions";
 import { parseModelId } from "../providers";
 import {
     createAskTool,
+    createUiTool,
     createBaseTools,
     createSkillTool,
     SHELLS_TOOL_NAME,
     createWebsearchTool,
     isAskUserAvailable,
+    isUiToolOffered,
     SKILL_TOOL_NAME,
     TODO_TOOL_NAME,
+    UI_TOOL_NAME,
     createMcpResourceTool,
     MCP_RESOURCE_TOOL_NAME,
     createMcpToolsTool,
@@ -145,6 +148,7 @@ export async function buildContextReport(opts: {
     ) {
         toolSet.ask = createAskTool({});
     }
+    if (isUiToolOffered(allowedTools)) toolSet[UI_TOOL_NAME] = createUiTool({});
     const visibleSkills = skills.skills.filter((s) => !s.disableModelInvocation);
     if (visibleSkills.length > 0 && (!allowedTools?.length || allowedTools.includes(SKILL_TOOL_NAME))) {
         toolSet[SKILL_TOOL_NAME] = createSkillTool({ skills: visibleSkills });

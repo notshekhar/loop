@@ -152,7 +152,23 @@ export function attachScrollbackFocus(core: AppCore, viewport: Viewport): Scroll
     // drag-selection) and hands it over rather than consuming it, so text
     // selection is untouched. It reports 0-based cells; the focus service
     // speaks screen rows the way terminals do.
-    tui.onClick = (_x, y) => {
+    //
+    // A click on a custom UI's widget (the `ui` tool) acts on it whatever has
+    // the keyboard — those UIs are worked with the mouse. Any other click lets
+    // go of a UI text field being typed into.
+    // Over a clickable UI widget the pointer becomes a hand, where the
+    // terminal supports setting its shape (OSC 22).
+    tui.onPointerMove = (x, y) => {
+        const { top, height } = viewport.transcriptViewport();
+        tui.setPointerShape(y < height && history.hasUiWidgetAt(y + top, x) ? "pointer" : "default");
+    };
+    tui.onClick = (x, y) => {
+        const { top, height } = viewport.transcriptViewport();
+        if (y < height && history.clickUiAt(y + top, x)) {
+            tui.requestRender();
+            return;
+        }
+        state.uiKeyboard?.stopTyping();
         scrollbackFocus.clickAtScreenRow(y + 1);
     };
     return scrollbackFocus;

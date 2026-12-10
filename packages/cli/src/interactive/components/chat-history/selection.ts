@@ -142,6 +142,13 @@ export class TranscriptSelection {
         return true;
     }
 
+    /** The entry drawn at a line of the last render, and which of its own lines that is. */
+    entryAtLine(line: number): { comp: unknown; offset: number } | null {
+        const hit = this.lastRanges.find((r) => line >= r.start && line <= r.end);
+        const entry = hit ? this.host.foldables()[hit.fIdx] : undefined;
+        return hit && entry ? { comp: entry.comp, offset: line - hit.start } : null;
+    }
+
     /** Drop the selection (esc). Returns whether there was one to drop. */
     clearSelection(): boolean {
         const entry = this.selectedEntry();

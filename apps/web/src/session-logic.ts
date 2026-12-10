@@ -75,11 +75,30 @@ interface DerivedWorkLogEntry extends WorkLogEntry {
   toolCallId?: string;
 }
 
+/** One answer loop offers for a prompt — what its terminal menu lists. */
+export interface ApprovalChoice {
+  decision: "once" | "always" | "never" | "deny";
+  label: string;
+  description: string;
+}
+
+/**
+ * The upstream kinds, plus loop's own: `bash`, `path` (file access), `plan`,
+ * `exit-plan`, and `tool` (a native agent's own tool — Claude Code's
+ * WebFetch, an edit outside the folder…).
+ */
+const LOOP_APPROVAL_KINDS = ["bash", "path", "plan", "exit-plan", "tool"] as const;
+type LoopApprovalKind = (typeof LOOP_APPROVAL_KINDS)[number];
+
 export interface PendingApproval {
   requestId: ApprovalRequestId;
-  requestKind: "command" | "file-read" | "file-change";
+  requestKind: "command" | "file-read" | "file-change" | LoopApprovalKind;
   createdAt: string;
   detail?: string;
+  /** The rule that made loop ask, when one did. */
+  title?: string;
+  /** loop's answers for this prompt; absent on upstream requests. */
+  choices?: ApprovalChoice[];
 }
 
 export interface PendingUserInput {
@@ -333,6 +352,20 @@ function requestKindFromRequestType(requestType: unknown): PendingApproval["requ
   }
 }
 
+function approvalKindOf(payload: Record<string, unknown>): PendingApproval["requestKind"] | null {
+  const kind = payload.requestKind;
+  if (kind === "command" || kind === "file-read" || kind === "file-change") return kind;
+  if (LOOP_APPROVAL_KINDS.includes(kind as LoopApprovalKind)) return kind as LoopApprovalKind;
+  return requestKindFromRequestType(payload.requestType);
+}
+
+function loopApprovalExtras(payload: Record<string, unknown>): Pick<PendingApproval, "title" | "choices"> {
+  return {
+    ...(typeof payload.title === "string" ? { title: payload.title } : {}),
+    ...(Array.isArray(payload.choices) ? { choices: payload.choices as ApprovalChoice[] } : {}),
+  };
+}
+
 function isStalePendingRequestFailureDetail(detail: string | undefined): boolean {
   const normalized = detail?.toLowerCase();
   if (!normalized) {
@@ -364,23 +397,16 @@ export function derivePendingApprovals(
       payload && typeof payload.requestId === "string"
         ? ApprovalRequestId.make(payload.requestId)
         : null;
-    const requestKind =
-      payload &&
-      (payload.requestKind === "command" ||
-        payload.requestKind === "file-read" ||
-        payload.requestKind === "file-change")
-        ? payload.requestKind
-        : payload
-          ? requestKindFromRequestType(payload.requestType)
-          : null;
+    const requestKind = payload ? approvalKindOf(payload) : null;
     const detail = payload && typeof payload.detail === "string" ? payload.detail : undefined;
 
-    if (activity.kind === "approval.requested" && requestId && requestKind) {
+    if (activity.kind === "approval.requested" && payload && requestId && requestKind) {
       openByRequestId.set(requestId, {
         requestId,
         requestKind,
         createdAt: activity.createdAt,
         ...(detail ? { detail } : {}),
+        ...loopApprovalExtras(payload),
       });
       continue;
     }

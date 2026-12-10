@@ -322,6 +322,40 @@ describe("modes loop does not have", () => {
   });
 });
 
+describe("answering an approval prompt", () => {
+  const respond = (threadId: string, decision: string) =>
+    ({
+      type: "thread.approval.respond",
+      commandId: `cmd-approve-${decision}`,
+      threadId,
+      requestId: "approval-4",
+      decision,
+      createdAt: "2026-11-28T00:00:00.000Z",
+    }) as unknown as ClientOrchestrationCommand;
+
+  it.each([
+    ["accept", "once"],
+    ["acceptForSession", "always"],
+    ["declineAlways", "never"],
+    ["decline", "deny"],
+  ])("%s reaches loop as %s", async (decision, loopDecision) => {
+    const id = freshIds();
+    const calls = await dispatchWith([threadCreate(id.thread, "/Users/someone/project"), respond(id.thread, decision)]);
+    expect(calls.filter((call) => call.method === "session.approve").map((call) => call.params)).toEqual([
+      { approvalId: "approval-4", decision: loopDecision },
+    ]);
+    expect(calls.some((call) => call.method === "session.cancel")).toBe(false);
+  });
+
+  it("cancel refuses the call, then stops the turn", async () => {
+    const id = freshIds();
+    const calls = await dispatchWith([threadCreate(id.thread, "/Users/someone/project"), respond(id.thread, "cancel")]);
+    const methods = calls.map((call) => call.method).filter((m) => m === "session.approve" || m === "session.cancel");
+    expect(methods).toEqual(["session.approve", "session.cancel"]);
+    expect(calls.find((call) => call.method === "session.approve")?.params).toMatchObject({ decision: "deny" });
+  });
+});
+
 describe("the composer's effort as loop's thinking level", () => {
   it("passes through the levels both vocabularies share", () => {
     for (const level of ["minimal", "low", "medium", "high"]) {

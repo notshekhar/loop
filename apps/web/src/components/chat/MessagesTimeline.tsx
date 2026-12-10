@@ -56,6 +56,7 @@ import { LoopThinkingRow } from "../loop/LoopThinkingRow";
 import { GeneratingIndicator } from "./GeneratingIndicator";
 import { LoopToolGroupRow } from "../loop/LoopToolGroupRow";
 import { LoopToolRow } from "../loop/LoopToolRow";
+import { isLoopUiCall, LoopUiRow } from "../loop/ui/LoopUiRow";
 import { LoopTeamCard } from "../loop/LoopTeam";
 import { groupToolRuns } from "../loop/loopVerbGroup";
 import {
@@ -151,6 +152,8 @@ interface TimelineRowSharedState {
   skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
   activeThreadEnvironmentId: EnvironmentId;
   onRevertUserMessage: (messageId: MessageId) => void;
+  /** Sends what a `ui` tool's submit button produced; absent where nothing can be sent. */
+  onSubmitUi: ((text: string) => void) | undefined;
   onImageExpand: (preview: ExpandedImagePreview) => void;
   onOpenTurnDiff: (turnId: TurnId, filePath?: string) => void;
   onToggleTurnFold: (turnId: TurnId) => void;
@@ -188,6 +191,7 @@ interface MessagesTimelineProps {
   onOpenTurnDiff: (turnId: TurnId, filePath?: string) => void;
   revertTurnCountByUserMessageId: Map<MessageId, number>;
   onRevertUserMessage: (messageId: MessageId) => void;
+  onSubmitUi?: (text: string) => void;
   isRevertingCheckpoint: boolean;
   onImageExpand: (preview: ExpandedImagePreview) => void;
   activeThreadEnvironmentId: EnvironmentId;
@@ -223,6 +227,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onOpenTurnDiff,
   revertTurnCountByUserMessageId,
   onRevertUserMessage,
+  onSubmitUi,
   isRevertingCheckpoint,
   onImageExpand,
   activeThreadEnvironmentId,
@@ -464,6 +469,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       skills,
       activeThreadEnvironmentId,
       onRevertUserMessage,
+      onSubmitUi,
       onImageExpand,
       onOpenTurnDiff,
       onToggleTurnFold,
@@ -478,6 +484,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       skills,
       activeThreadEnvironmentId,
       onRevertUserMessage,
+      onSubmitUi,
       onImageExpand,
       onOpenTurnDiff,
       onToggleTurnFold,
@@ -1981,7 +1988,7 @@ const WorkEntryRow = memo(function WorkEntryRow(props: {
   // The artifact card opens into this thread's right panel, so the row needs to
   // know which thread it belongs to. Read here rather than threaded through
   // every caller — the context is already the source for workspaceRoot.
-  const { threadRef } = use(TimelineRowCtx);
+  const { threadRef, onSubmitUi } = use(TimelineRowCtx);
   const compact = loopCompactOf(workEntry);
   if (compact) return <LoopCompactRow compact={compact} />;
   const recap = loopRecapOf(workEntry);
@@ -1993,6 +2000,9 @@ const WorkEntryRow = memo(function WorkEntryRow(props: {
   const thinking = loopThinkingOf(workEntry);
   if (thinking) return <LoopThinkingRow thinking={thinking} />;
   const tool = loopToolOf(workEntry);
+  // A custom UI draws on its own: no tool name, no row chrome — the UI is the row.
+  if (tool && isLoopUiCall(tool))
+    return <LoopUiRow callId={workEntry.id} onSubmit={onSubmitUi} tool={tool} />;
   if (tool) return <LoopToolRow threadRef={threadRef} tool={tool} workspaceRoot={workspaceRoot} />;
   return <SimpleWorkEntryRow workEntry={workEntry} workspaceRoot={workspaceRoot} />;
 });

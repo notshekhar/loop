@@ -6,6 +6,7 @@ import {
 import { KittyImageCache } from "./alt-screen/kitty-cache";
 import {
     hasAlt,
+    isMotion,
     isMouseSequence,
     isPrimaryPress,
     parseSgrMouseEvent,
@@ -29,6 +30,8 @@ import {
     mouseTrackingSequence,
     OSC133_PROMPT_START,
     OSC133_ZONE_PREFIX,
+    pointerShapeSequence,
+    type PointerShape,
     SHOW_CURSOR,
 } from "./alt-screen/terminal-modes";
 import type { ViewportHost } from "./alt-screen/viewport-host";
@@ -143,6 +146,14 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
      * Coordinates are 0-based cells, as the viewport counts them.
      */
     public onClick?: (x: number, y: number) => void;
+    /**
+     * The pointer moved (0-based cells). Only arrives where the terminal
+     * reports plain motion — all-motion tracking, which loop asks for outside
+     * multiplexers. Observes; never takes the event from selection.
+     */
+    public onPointerMove?: (x: number, y: number) => void;
+    /** The pointer shape last asked for, so OSC 22 is only sent on a change. */
+    private pointerShape: PointerShape = "default";
     /** Wheel-up is dropped until this instant (see WHEEL_YIELDS_TO_KEYBOARD_MS). */
     private wheelHoldUntil = 0;
     private readonly flashes: AltScreenFlashContainer;
@@ -374,10 +385,23 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
         this.terminal.write(this.mouseSequence);
     }
 
+    /**
+     * Ask the terminal for a mouse pointer shape (OSC 22) — `pointer` over
+     * something clickable. Terminals without OSC 22 ignore it; sent only when
+     * the shape changes, since the pointer moves far more often than that.
+     */
+    setPointerShape(shape: PointerShape): void {
+        if (shape === this.pointerShape || !this.altScreenActive) return;
+        this.pointerShape = shape;
+        this.terminal.write(pointerShapeSequence(shape));
+    }
+
     protected override beforeTerminalStop(_options: TuiStopOptions): void {
         this.search.close();
         this.stopGestures();
         if (!this.altScreenActive) return;
+        // Never leave the user's shell with a hand pointer.
+        this.setPointerShape("default");
         this.terminal.write(
             `${SYNC_BEGIN}${deleteAllImagesFor(this.imageProtocol)}${this.mouseEnabled ? DISABLE_MOUSE : ""}${ENABLE_AUTOWRAP}${SYNC_END}`,
         );
@@ -505,6 +529,7 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 
     /** First taker wins: an interceptor, right-click paste, the search bar, the jump-to-end label, the scrollbar, then selection. */
     private handleMouse(event: SgrMouseEvent): void {
+        if (isMotion(event)) this.onPointerMove?.(event.x, event.y);
         if (this.mouseInterceptor?.(event)) return;
         if (this.handleRightClickPaste(event)) return;
         if (this.search.handleMouse(event)) return;

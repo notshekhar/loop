@@ -267,6 +267,14 @@ export function createInputHandler(state: AppState, deps: AppDeps, ctx: CommandC
         // below is a press-only action. (isKeyRelease excludes bracketed-paste.)
         if (isKeyRelease(data)) return undefined;
 
+        // A custom UI's text field the user clicked into takes the keys until
+        // it lets go (Esc, Enter, a click elsewhere). Mouse reports pass on.
+        if (state.uiKeyboard && isKeyboardInput(data)) {
+            state.uiKeyboard.typeKey(data);
+            tui.requestRender();
+            return { consume: true };
+        }
+
         // Selectors (e.g. /tree) own ctrl-key chords like ctrl+l/ctrl+d while
         // focused — global shortcuts that would shadow them only fire when the
         // editor has focus.

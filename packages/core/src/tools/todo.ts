@@ -178,6 +178,19 @@ export interface TodoToolContext {
     emitter: TurnEmitter;
 }
 
+/**
+ * Make `todos` the session's checklist: the panel and every client hear it,
+ * and the session keeps it, so a reopened chat shows the same list. Loop's
+ * todo tool calls this, and so does a native agent's own list (Claude Code's
+ * TodoWrite, Codex's plan) — see agent/turn/native-agent.ts.
+ */
+export async function publishTodos(ctx: TodoToolContext, todos: TodoItem[]): Promise<void> {
+    sessionTodos.set(ctx.sessionId, todos);
+    ctx.emitter.emit("todo-update", { items: todos });
+    const payload: TodosPayload = { kind: TODOS_KIND, items: todos };
+    await ctx.session.append({ type: "custom", ts: Date.now(), payload });
+}
+
 export function createTodoTool(ctx: TodoToolContext) {
     return tool({
         description:
@@ -214,10 +227,7 @@ export function createTodoTool(ctx: TodoToolContext) {
         execute: async ({ todos }) => {
             const rejection = validateTodos(todos);
             if (rejection) return rejection;
-            sessionTodos.set(ctx.sessionId, todos);
-            ctx.emitter.emit("todo-update", { items: todos });
-            const payload: TodosPayload = { kind: TODOS_KIND, items: todos };
-            await ctx.session.append({ type: "custom", ts: Date.now(), payload });
+            await publishTodos(ctx, todos);
             // Echo the list back (opencode/gemini pattern): the model's memory
             // of its own list then lives in a tool result it re-reads, instead
             // of only in prior tool-call arguments.

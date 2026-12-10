@@ -64,6 +64,8 @@ export interface ToolBlockState {
     interrupted: boolean;
     statusText: string;
     streamingContent: string;
+    /** `args` is still a partial parse of streaming input (see updateStreamingArgs). */
+    inputStreaming?: boolean;
     taskStats?: TaskStatsLike;
     cwd: string;
     /** When the call stopped running (`Date.now()`), for the finish flash.

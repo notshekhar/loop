@@ -29,6 +29,8 @@ export interface LoopProviderStatus {
   readonly envVar?: string;
   readonly baseURL?: string;
   readonly sdk?: string;
+  /** Native agents (Claude Code, Codex, Cursor, Antigravity) only: the CLI is on this machine. */
+  readonly installed?: boolean;
 }
 
 export interface LoopProvidersSnapshot {

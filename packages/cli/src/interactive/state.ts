@@ -1,4 +1,5 @@
 import type { ProviderId, Session, ThinkingLevel } from "@notshekhar/loop-core";
+import type { UiKeyboardOwner } from "./ui-spec/host";
 
 /**
  * Mutable runtime state for the interactive app. Handlers in
@@ -21,6 +22,8 @@ export interface AppState {
     busy: boolean;
     /** Scrollback focus mode: arrow keys navigate transcript entries. */
     scrollbackFocus: boolean;
+    /** A custom UI's text field the user clicked into: keys go there until it lets go. */
+    uiKeyboard: UiKeyboardOwner | null;
     /** The `pinnedInput` setting, live: the prompt is held on the last rows
      * and the transcript scrolls in its own window above it. */
     pinnedInput: boolean;

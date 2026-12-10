@@ -1,5 +1,5 @@
 import type { TUI } from "@notshekhar/loop-tui";
-import { asTurnEmitter, formatTokens, type TeamTurnMeta, type TodoItem, type UsageBlock } from "@notshekhar/loop-core";
+import { asTurnEmitter, formatTokens, parseStreamingUiArgs, UI_TOOL_NAME, type TeamTurnMeta, type TodoItem, type UsageBlock } from "@notshekhar/loop-core";
 import type { ChatHistory } from "./components/chat-history";
 import type { TodoPanel } from "./components/todo-panel";
 import type { AppState } from "./state";
@@ -96,11 +96,25 @@ export function wireTurnEmitter(emitter: TurnEmitter, deps: TurnEmitterDeps): vo
     // grey box never painted at all until the input finished streaming.
     const writeInputBuffers = new Map<string, { tool: string; buf: string; dirty: boolean }>();
     let inputFlushTimer: ReturnType<typeof setTimeout> | null = null;
+    // A ui call draws its spec as it streams. The partial parse is async, so a
+    // parse that lands after the call's full input (tool-call deleted the
+    // buffer) is dropped instead of putting a half spec back on screen.
+    const streamUiArgs = (id: string, buf: string) => {
+        void parseStreamingUiArgs(buf).then((args) => {
+            if (!writeInputBuffers.has(id) || !args) return;
+            history.updateToolArgsStream(id, args);
+            tui.requestRender();
+        });
+    };
     const flushInputStreams = () => {
         inputFlushTimer = null;
         for (const [id, entry] of writeInputBuffers) {
             if (!entry.dirty) continue;
             entry.dirty = false;
+            if (entry.tool === UI_TOOL_NAME) {
+                streamUiArgs(id, entry.buf);
+                continue;
+            }
             const fields = entry.tool === "edit" ? parsePartialEditInput(entry.buf) : parsePartialToolInput(entry.buf);
             history.updateToolInputStream(id, fields);
         }
@@ -113,7 +127,7 @@ export function wireTurnEmitter(emitter: TurnEmitter, deps: TurnEmitterDeps): vo
     emitter.on("tool-input-start", (part: { toolName?: string; toolCallId?: string }) => {
         if (!part.toolCallId) return;
         const name = part.toolName;
-        if (name !== undefined && (name === "write" || name === "edit" || isPlanSurface(name))) {
+        if (name !== undefined && (name === "write" || name === "edit" || name === UI_TOOL_NAME || isPlanSurface(name))) {
             writeInputBuffers.set(part.toolCallId, { tool: name, buf: "", dirty: false });
         }
         history.addToolCall(part.toolName ?? "tool", part.toolCallId, {});

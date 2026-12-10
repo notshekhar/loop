@@ -5,7 +5,10 @@
  * syntax highlighting for read.
  */
 import { Box, Container, Markdown, Spacer, Text, type TUI } from "@notshekhar/loop-tui";
-import { artifactResultSummary, normalizePlanText } from "@notshekhar/loop-core";
+import { artifactResultSummary, normalizePlanText, UI_TOOL_NAME } from "@notshekhar/loop-core";
+import { hitTest, readMarks, stripMarks, type WidgetMark } from "../ui-spec/marks";
+import type { LiveUi } from "../ui-spec/live";
+import { createLiveUi, isStreamingUi, uiPreviewLines } from "../ui-spec/transcript";
 import { getLanguageFromPath, getMarkdownTheme, highlightCode, theme } from "./theme";
 import {
     formatToolArgs,
@@ -28,6 +31,9 @@ import { foldsEagerly, foldsWhileRunning, isPlanSurface, type GroupMember } from
  * expensive enough to freeze the box. The full content still renders once
  * the call completes (the result path has no such cap). */
 const STREAMING_EXPANDED_LINES = 200;
+
+/** Columns a custom UI is indented by — the same as the assistant's text, so it reads as part of the reply. */
+const UI_INDENT = 1;
 
 /** Output lines the plan box previews before it truncates. */
 const COLLAPSED_OUTPUT_LINES = 6;
@@ -65,6 +71,14 @@ export class ToolExecutionComponent extends Container {
     private statusText = "";
     /** Live input while the call's args stream (write: file content so far). */
     private streamingContent = "";
+    /** `args` is a partial parse of input that is still streaming (ui), not the final call. */
+    private inputStreaming = false;
+    /** A `ui` call's live UI, built once its input is complete. undefined = not built yet; null = invalid spec. */
+    private liveUi: LiveUi | null | undefined;
+    /** This row's last lines WITH the UI's click marks, for hit-testing (see uiHit). */
+    private markedRows: string[] = [];
+    /** The marks read out of `markedRows`, parsed once per render — hover asks on every pointer move. */
+    private marks: WidgetMark[] | null = null;
     /** Finished task run summary — steps/duration/cost in the done title. */
     private taskStats?: TaskStatsLike;
     /** Highlighted by the block-selection navigation (ctrl+up/down). */
@@ -210,10 +224,23 @@ export class ToolExecutionComponent extends Container {
         this.tui.requestRender();
     }
 
+    /** Partial args while the input is still streaming — for a tool whose whole
+     * input is what it shows (ui draws the spec as it arrives). */
+    updateStreamingArgs(args: Record<string, unknown>): void {
+        this.args = args;
+        this.inputStreaming = true;
+        this.receipt = undefined;
+        this.peek = undefined;
+        this.boxDirty = true;
+        this.tui.requestRender();
+    }
+
     /** Fill in the args once the tool's input has finished streaming (the box was
      * created as a pending stub on `tool-input-start` with no args yet). */
     updateArgs(args: Record<string, unknown>): void {
         this.args = args;
+        this.inputStreaming = false;
+        this.liveUi = undefined;
         this.receipt = undefined;
         this.peek = undefined;
         this.boxDirty = true;
@@ -242,7 +269,48 @@ export class ToolExecutionComponent extends Container {
 
     private renderRow(width: number, lead: boolean): string[] {
         const lines = this.renderInner(width, lead);
-        return this.selected ? markSelectedLines(lines) : lines;
+        const shown = this.selected ? markSelectedLines(lines) : lines;
+        if (this.toolName !== UI_TOOL_NAME) return shown;
+        if (shown !== this.markedRows) {
+            this.markedRows = shown;
+            this.marks = null;
+        }
+        return shown.map(stripMarks);
+    }
+
+    /** A `ui` call's body: the preview while its spec streams, then the live UI for good. */
+    private uiBody(width: number): string[] {
+        if (isStreamingUi(this.blockStateCore())) return uiPreviewLines(this.blockStateCore(), width);
+        if (this.isPartial && !this.args.spec) return [];
+        if (this.liveUi === undefined) this.liveUi = createLiveUi(this.args);
+        return this.liveUi?.render(width) ?? [];
+    }
+
+    /** The parts of this call's state the UI body reads. */
+    private blockStateCore() {
+        return { args: this.args, isPartial: this.isPartial, inputStreaming: this.inputStreaming };
+    }
+
+    /**
+     * A click at a line of this row (0-based within what render returned) and
+     * a screen column. True when it landed on one of the UI's widgets.
+     */
+    uiClick(line: number, col: number): boolean {
+        const hit = this.uiHit(line, col);
+        if (!hit) return false;
+        this.liveUi!.click(hit.mark, hit.dy, hit.dx);
+        return true;
+    }
+
+    /** Whether a clickable UI widget is under a cell of this row — for the pointer shape. */
+    hasUiWidgetAt(line: number, col: number): boolean {
+        return this.uiHit(line, col) !== null;
+    }
+
+    private uiHit(line: number, col: number) {
+        if (!this.liveUi) return null;
+        this.marks ??= readMarks(this.markedRows);
+        return hitTest(this.marks, line, col);
     }
 
     /** Copy payload for the y key: the call one-liner plus its output. */
@@ -273,6 +341,7 @@ export class ToolExecutionComponent extends Container {
             interrupted: this.interrupted,
             statusText: this.statusText,
             streamingContent: this.streamingContent,
+            inputStreaming: this.inputStreaming,
             taskStats: this.taskStats,
             cwd: this.cwd,
             finishedAt: this.finishedAt,
@@ -280,6 +349,13 @@ export class ToolExecutionComponent extends Container {
     }
 
     private renderInner(width: number, lead: boolean): string[] {
+        // A custom UI is content, not a call: drawn on its own, indented like
+        // the assistant's text, with no tool header, rail or box around it. A
+        // spec that failed validation stays a normal row, so its error shows.
+        if (this.toolName === UI_TOOL_NAME && !this.result?.isError) {
+            const body = this.uiBody(Math.max(1, width - UI_INDENT)).map((l) => " ".repeat(UI_INDENT) + l);
+            return lead ? ["", ...body] : body;
+        }
         // A row first, a box only where a row would be wrong: the plan
         // surfaces are an approval the user has to READ, so `renderTool`
         // declines them and the box below draws them instead.

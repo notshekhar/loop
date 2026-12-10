@@ -2,6 +2,7 @@ import type { CommandRegistry } from "../../commands";
 import { parseModelId } from "../../providers";
 import type { RpcRequest } from "../protocol";
 import type { Transport } from "./active-session";
+import type { ApprovalRelay } from "./approvals";
 import type { AskRelay } from "./asks";
 import type { Announce } from "./clients";
 import type { SessionContexts } from "./session-contexts";
@@ -25,6 +26,7 @@ export interface RpcHost {
     readonly contexts: SessionContexts;
     readonly turns: TurnRunner;
     readonly asks: AskRelay;
+    readonly approvals: ApprovalRelay;
     readonly announce: Announce;
     /** Rebuilt wholesale by `config.reload`, hence writable. */
     commands: CommandRegistry;

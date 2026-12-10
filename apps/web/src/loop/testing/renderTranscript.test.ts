@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vite-plus/test";
 
-import { derivePendingUserInputs } from "../../session-logic";
+import { derivePendingApprovals, derivePendingUserInputs } from "../../session-logic";
 import { renderTranscript, type LoopEventPart } from "./renderTranscript.ts";
 
 // History and live overlapping (the same call, run, recap or checklist in
@@ -463,5 +463,48 @@ describe("a question the agent is waiting on", () => {
       running: false,
     });
     expect(derivePendingUserInputs(view.activities)).toHaveLength(0);
+  });
+});
+
+describe("an approval the agent is waiting on", () => {
+  // A prompt always comes mid-turn: the agent has started talking.
+  const before = { type: "text-delta", data: "Fetching it…" } as const;
+  const approval = {
+    type: "approval",
+    data: {
+      approvalId: "approval-3",
+      kind: "tool",
+      command: "WebFetch(https://example.com)",
+      cwd: "/w",
+      patterns: ["WebFetch(domain:example.com)"],
+      choices: [
+        { decision: "once", label: "allow", description: "approve this time; ask again next time" },
+        { decision: "always", label: "always allow", description: "the agent stops asking for: WebFetch(domain:example.com)" },
+        { decision: "deny", label: "deny", description: "refuse — the agent is told you declined" },
+      ],
+    },
+  } as const;
+
+  it("becomes the pending approval the composer shows, with loop's id, kind and choices", async () => {
+    const view = await renderTranscript({ history: [userEntry("fetch it")], events: [before, approval], running: true });
+    const pending = derivePendingApprovals(view.activities);
+    expect(pending.map((p) => [p.requestId, p.requestKind, p.detail])).toEqual([
+      ["approval-3", "tool", "WebFetch(https://example.com)"],
+    ]);
+    expect(pending[0]?.choices?.map((c) => c.decision)).toEqual(["once", "always", "deny"]);
+  });
+
+  it("is gone once it is settled — answered in another window, or the turn aborted", async () => {
+    const view = await renderTranscript({
+      history: [userEntry("fetch it")],
+      events: [before, approval, { type: "approval-settled", data: { approvalId: "approval-3", decision: "deny" } }],
+      running: true,
+    });
+    expect(derivePendingApprovals(view.activities)).toHaveLength(0);
+  });
+
+  it("is gone once the turn finishes", async () => {
+    const view = await renderTranscript({ history: [userEntry("go")], events: [before, approval], running: false });
+    expect(derivePendingApprovals(view.activities)).toHaveLength(0);
   });
 });

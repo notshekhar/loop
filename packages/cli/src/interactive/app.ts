@@ -4,6 +4,7 @@
  * startup work. Behavior lives in the wired modules, not here; each step
  * lives in `app/`.
  */
+import { registerUiHost } from "./app/ui-host";
 import { initThemeFromSettings } from "./ui/theme";
 import type { AskUserBridge } from "@notshekhar/loop-core";
 import { createWorkingIndicator, type WorkingIndicator } from "./working-indicator";
@@ -76,6 +77,7 @@ function wireInteraction(
     const modals = createModals(core, layout, viewport, reporters.agentStatus);
     exposeUiToExtensions(core, layout, modals);
     const askBridge = registerCoreBridges(core, modals);
+    registerUiHost(core, layout);
 
     // Shared 1s ticker (status line clock, /timer countdown, reminder scheduler);
     // owns its own timer/reminder/notice state and runs only while needed.

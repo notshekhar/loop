@@ -1,12 +1,15 @@
 import type { Server } from "node:net";
 import { SessionManager, type Session } from "../sessions";
 import { setAskUserBridge } from "../tools/ask-bridge";
+import { setUiAvailable } from "../tools/ui/surface";
+import { getBashApprovalBridge, setBashApprovalBridge } from "../tools/approval-bridge";
 import { killAllBashChildren } from "../tools/utils/shell-registry";
 import { CommandRegistry, registerBuiltins } from "../commands";
 import { getExtensionHost } from "../extensions";
 import { RpcErrorCode, type RpcRequest } from "./protocol";
 import { claimTeamRuntime, onTeamChange, releaseTeamRuntime } from "../teams";
 import type { StreamPart, Transport } from "./server/active-session";
+import { ApprovalRelay } from "./server/approvals";
 import { AskRelay } from "./server/asks";
 import { ClientRegistry, type SessionStatusNotice } from "./server/clients";
 import { broadcast, eventsSinceTurnStart, wirePart } from "./server/event-stream";
@@ -39,6 +42,7 @@ export class RpcServer {
     private ready: Promise<void>;
 
     private readonly offTeamChange: () => void;
+    private readonly approvals: ApprovalRelay;
 
     constructor(
         opts: {
@@ -51,18 +55,28 @@ export class RpcServer {
              * would send the TUI's own questions to remote clients.
              */
             askBridge?: boolean;
+            /** Whether this server puts approval prompts to its clients; false in a TUI, for the same reason. */
+            approvalBridge?: boolean;
             /** loop's release, reported by `hello`. */
             version?: string;
+            /**
+             * Whether this server's clients draw `ui` tool calls. Opt-in: the
+             * desktop and web apps do, a Telegram chat cannot, and a server
+             * embedded in a TUI leaves the TUI's own answer alone.
+             */
+            uiSurface?: boolean;
         } = {},
     ) {
         const announce = (notice: SessionStatusNotice) => this.clients.announce(notice);
         this.contexts = new SessionContexts(new SessionManager(), opts.live ?? null, announce);
         this.turns = new TurnRunner(this.contexts);
         const asks = new AskRelay(this.contexts);
+        this.approvals = new ApprovalRelay(this.contexts);
         this.host = {
             contexts: this.contexts,
             turns: this.turns,
             asks,
+            approvals: this.approvals,
             announce,
             commands: new CommandRegistry(),
             remote: opts.remote === true,
@@ -75,6 +89,11 @@ export class RpcServer {
         if (opts.askBridge !== false) {
             setAskUserBridge({ ask: (questions, askOpts) => asks.ask(questions, askOpts) });
         }
+        // With the bashApprove setting on, bash, file-access, plan and native
+        // agents' tool prompts go to the desktop/web client watching the
+        // session — without it they could never ask under `loop rpc`.
+        if (opts.approvalBridge !== false) setBashApprovalBridge(this.approvals);
+        if (opts.uiSurface === true) setUiAvailable(true);
         this.claimTeams();
         // Every client hears when a team moves, the way it hears a session
         // start running — the panels and lists redraw from it.
@@ -199,6 +218,7 @@ export class RpcServer {
      * Idempotent — a surface may reach it from both a signal and a stream end.
      */
     dispose(): number {
+        if (getBashApprovalBridge() === this.approvals) setBashApprovalBridge(null);
         this.offTeamChange();
         releaseTeamRuntime(this);
         this.contexts.dropAll();
@@ -253,7 +273,7 @@ export class RpcServer {
 }
 
 export function startStdioServer(): void {
-    serveStdio(new RpcServer());
+    serveStdio(new RpcServer({ uiSurface: true }));
 }
 
 export function startSocketServer(): { server: Server; socketPath: string; pidPath: string } {

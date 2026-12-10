@@ -19,18 +19,21 @@ import {
     createPlanTool,
     createSkillTool,
     createTodoTool,
+    createUiTool,
     createWebsearchTool,
     ENTER_PLAN_MODE_TOOL_NAME,
     EXIT_PLAN_MODE_TOOL_NAME,
     getBashApprovalBridge,
     isAskUserAvailable,
     isPlanModeActive,
+    isUiToolOffered,
     MCP_RESOURCE_TOOL_NAME,
     MCP_TOOLS_TOOL_NAME,
     PLAN_TOOL_NAME,
     SHELLS_TOOL_NAME,
     SKILL_TOOL_NAME,
     TODO_TOOL_NAME,
+    UI_TOOL_NAME,
 } from "../../tools";
 import { getSetting } from "../../settings";
 import { isNativeAgentProvider } from "../../providers";
@@ -220,6 +223,9 @@ function addParentOnlyTools(tools: ToolMap, opts: RunTurnOptions, allowed: Allow
     if (getSetting("askUser") === true && isAskUserAvailable() && allows(allowed, "ask")) {
         tools.ask = createAskTool({ abortSignal: opts.abortSignal });
     }
+    // UI tool: same shape of gate as ask — a subagent never gets it, because
+    // its UI would open over the parent's turn.
+    if (isUiToolOffered(allowed)) tools[UI_TOOL_NAME] = createUiTool({ abortSignal: opts.abortSignal });
 }
 
 /**

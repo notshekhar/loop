@@ -101,6 +101,10 @@ const KIND = {
     // receipt.
     ask: { past: "Asked", present: "Asking", nounOne: "question", nounMany: "questions", folds: true },
 
+    // A custom UI is something to LOOK at — a table, a chart, the form the
+    // user just filled in. Folded into a count it would be a UI nobody sees.
+    ui: { past: "Showed", present: "Showing", nounOne: "UI", nounMany: "UIs", folds: false },
+
     // A plan is the exception that stays: unlike a question it is not answered
     // and done with — it is a document the user goes back and re-reads while
     // the work proceeds against it, and it renders as full markdown rather
@@ -143,6 +147,7 @@ const BUILTIN: Record<string, VerbGroupKindId> = {
     sql: "data",
     artifact: "artifact",
     ask: "ask",
+    ui: "ui",
     plan: "plan",
     enter_plan_mode: "plan",
     exit_plan_mode: "plan",

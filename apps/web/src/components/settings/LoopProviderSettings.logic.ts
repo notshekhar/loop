@@ -32,6 +32,8 @@ export type ProviderConnectionState =
   | { readonly kind: "environment"; readonly envVar: string }
   /** A gateway the user configured; loop holds its endpoint and key. */
   | { readonly kind: "custom"; readonly baseURL: string | undefined }
+  /** A native agent: its own CLI and its own sign-in, which loop only checks. */
+  | { readonly kind: "agent"; readonly installed: boolean; readonly signedIn: boolean }
   | { readonly kind: "disconnected" };
 
 /**
@@ -46,6 +48,9 @@ export type ProviderConnectionState =
 export function connectionState(status: LoopProviderStatus): ProviderConnectionState {
   if (status.kind === "custom") {
     return { kind: "custom", baseURL: status.baseURL };
+  }
+  if (status.installed !== undefined) {
+    return { kind: "agent", installed: status.installed, signedIn: status.authorized };
   }
   if (status.mode === "oauth") return { kind: "connected", via: "oauth" };
   if (status.mode === "apikey") return { kind: "connected", via: "apikey" };
@@ -69,6 +74,12 @@ export function connectionSummary(row: ProviderRow): string {
       return `Key from $${state.envVar}`;
     case "custom":
       return state.baseURL ?? "Custom gateway";
+    case "agent":
+      if (!state.installed) return "Not installed on this machine";
+      if (!state.signedIn) return "Installed · not signed in";
+      return row.modelCount > 0
+        ? `Signed in · ${row.modelCount} model${row.modelCount === 1 ? "" : "s"}`
+        : "Signed in";
     default:
       return row.presentation.tagline ?? "Not connected";
   }

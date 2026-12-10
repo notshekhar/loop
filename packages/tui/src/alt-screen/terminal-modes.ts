@@ -11,6 +11,14 @@ export const HIDE_CURSOR = "\x1b[?25l";
 export const OSC133_ZONE_PREFIX = /^(?:\x1b\]133;[ABC](?:\x07|\x1b\\))+/;
 export const OSC133_PROMPT_START = /^\x1b\]133;A(?:\x07|\x1b\\)/;
 
+/** Mouse pointer shapes loop asks for, by their CSS names (what OSC 22 takes). */
+export type PointerShape = "default" | "pointer";
+
+/** OSC 22: set the mouse pointer shape (kitty, ghostty, foot, WezTerm; ignored elsewhere). */
+export function pointerShapeSequence(shape: PointerShape): string {
+    return `\x1b]22;${shape}\x1b\\`;
+}
+
 const ENABLE_BUTTON_MOTION_MOUSE = "\x1b[?1000h\x1b[?1002h\x1b[?1004h\x1b[?1006h";
 const ENABLE_ALL_MOTION_MOUSE = "\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1004h\x1b[?1006h";
 

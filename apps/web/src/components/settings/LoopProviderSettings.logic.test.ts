@@ -150,6 +150,14 @@ describe("connectionSummary", () => {
     ).toBe("API key · 1 model");
   });
 
+  it("says whether a native agent is installed, signed in, or neither", () => {
+    const agent = (installed: boolean, authorized: boolean) =>
+      status({ id: "claude-code", authorized, mode: "missing", installed });
+    expect(connectionSummary(rowFor(agent(false, false)))).toBe("Not installed on this machine");
+    expect(connectionSummary(rowFor(agent(true, false)))).toBe("Installed · not signed in");
+    expect(connectionSummary(rowFor(agent(true, true), 3))).toBe("Signed in · 3 models");
+  });
+
   it("names the environment variable a key came from", () => {
     expect(
       connectionSummary(

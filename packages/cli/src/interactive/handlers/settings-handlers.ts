@@ -65,6 +65,7 @@ export function createSettingsHandlers(state: AppState, deps: AppDeps): Settings
         memory: true,
         recap: false,
         askUser: false,
+        ui: false,
         webSearch: false,
         serve: false,
         serveTerminal: true,
@@ -207,6 +208,11 @@ export function createSettingsHandlers(state: AppState, deps: AppDeps): Settings
                         value: "askUser",
                         label: `ask user (questions tool): ${boolSetting("askUser") ? "on" : "off"}`,
                         description: "let the agent pause mid-turn to ask you multiple-choice questions",
+                    },
+                    {
+                        value: "ui",
+                        label: `custom UI (ui tool): ${boolSetting("ui") ? "on" : "off"}`,
+                        description: "let the agent draw tables, charts and forms in the chat, and wait on the ones you fill in",
                     },
                     {
                         value: "webSearch",

@@ -1278,6 +1278,29 @@ describe("a turn that is working but has nothing to stream", () => {
     expect(working && "label" in working ? working.label : undefined).toBe("Running write");
   });
 
+  it("never names a ui call: the UI drawing in is the status", () => {
+    const rows = deriveMessagesTimelineRows({
+      ...base,
+      timelineEntries: [
+        {
+          id: "w1",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:01.000Z",
+          entry: {
+            id: "w1",
+            label: "ui",
+            createdAt: "2026-01-01T00:00:01.000Z",
+            tone: "tool",
+            loop: { tool: { name: "ui", isPartial: true } },
+          },
+        } as never,
+      ],
+      isWorking: true,
+    });
+    const working = rows.find((row) => row.kind === "working");
+    expect(working && "label" in working ? working.label : undefined).toBe("Generating");
+  });
+
   it("says it is generating once the call has come back", () => {
     // The gap after a result is the model composing its next move — which on
     // xAI is silent for as long as the next tool call takes to write.

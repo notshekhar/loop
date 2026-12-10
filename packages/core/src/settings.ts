@@ -109,6 +109,10 @@ export interface AppSettings {
     /** Let the agent pause mid-turn to ask multiple-choice questions (ask
      * tool). Default OFF; interactive TUI only — never offered in print mode. */
     askUser?: boolean;
+    /** Let the agent draw custom UI in the chat (the `ui` tool, json-render
+     * specs): tables, charts, forms, tabs — and wait on the ones with inputs.
+     * Default OFF; interactive TUI only, like askUser. */
+    ui?: boolean;
     /** Websearch tool backed by DuckDuckGo's HTML endpoint — no API key, but
      * unofficial: may rate-limit or break on markup changes. Default OFF. */
     webSearch?: boolean;

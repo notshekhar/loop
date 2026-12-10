@@ -1135,6 +1135,37 @@ function streamedToolCall(id: string, name: string, input: unknown): Response {
     return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
 
+/**
+ * A tool call whose input arrives the way most providers send it — hundreds
+ * of small deltas over seconds (DeepSeek, measured: 649 deltas over 3.5s) —
+ * so a test can watch what is drawn while the input is still arriving.
+ */
+function trickledToolCall(id: string, name: string, input: unknown, deltas: number, gapMs: number): Response {
+    const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    const json = JSON.stringify(input);
+    const size = Math.ceil(json.length / deltas);
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+        async start(controller) {
+            const send = (event: string, data: unknown) => controller.enqueue(encoder.encode(sse(event, data)));
+            send("message_start", {
+                type: "message_start",
+                message: { id: "msg_tool", type: "message", role: "assistant", model: "fixture", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 20, output_tokens: 0 } },
+            });
+            send("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id, name, input: {} } });
+            for (let at = 0; at < json.length; at += size) {
+                send("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(at, at + size) } });
+                await Bun.sleep(gapMs);
+            }
+            send("content_block_stop", { type: "content_block_stop", index: 0 });
+            send("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 15 } });
+            send("message_stop", { type: "message_stop" });
+            controller.close();
+        },
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
 function streamedReply(text: string, inputTokens = 20): Response {
     const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     const body =
@@ -2032,7 +2063,179 @@ async function testRcLiveSessions(): Promise<void> {
     }
 }
 
+/** Settings that turn the ui tool on for a fixture session. */
+const UI_SETTINGS = JSON.stringify({ theme: "night", defaultModel: "custom:fixture/fixture", ui: true });
+
+/**
+ * A fixture model that answers the first turn with one `ui` call and, once the
+ * tool result is back, with "UI-DONE." — recording every turn request so a
+ * test can read what the model was sent.
+ */
+function uiFixtureModel(title: string, spec: unknown) {
+    const requests: { tools: string[]; messages: string }[] = [];
+    const server = Bun.serve({
+        port: 0,
+        idleTimeout: 30,
+        fetch: async (req) => {
+            const body = (await req.json().catch(() => ({}))) as { tools?: { name: string }[]; messages?: unknown };
+            const tools = (body.tools ?? []).map((t) => t.name);
+            const messages = JSON.stringify(body.messages ?? []);
+            if (tools.length === 0) return streamedReply(title);
+            requests.push({ tools, messages });
+            return messages.includes("tool_result") ? streamedReply("UI-DONE.") : streamedToolCall("toolu_ui_1", "ui", { title, spec });
+        },
+    });
+    return { server, requests };
+}
+
+/**
+ * The ui tool: the model draws a form, the call returns at once and the turn
+ * ends — nothing waits on the UI. The user then works it with the MOUSE (click
+ * the field and type, click a list row, click the button) while the prompt
+ * keeps the keyboard, and the button sends what they entered to the model as
+ * a new message.
+ */
+async function testUiTool(): Promise<void> {
+    const spec = {
+        root: "form",
+        state: { form: { name: "", plan: "pro" } },
+        elements: {
+            form: { type: "Stack", props: { border: "rounded", title: "New project" }, children: ["name", "plan", "create"] },
+            name: { type: "Input", props: { label: "Name", placeholder: "my-app", value: { $bindState: "/form/name" } }, children: [] },
+            plan: {
+                type: "Listbox",
+                props: {
+                    label: "Plan",
+                    items: [
+                        { value: "free", label: "Free" },
+                        { value: "pro", label: "Pro" },
+                        { value: "team", label: "Team" },
+                    ],
+                    value: { $bindState: "/form/plan" },
+                },
+                children: [],
+            },
+            create: {
+                type: "Button",
+                props: { label: "Create" },
+                on: { press: { action: "exit", params: { result: { $state: "/form" } } } },
+                children: [],
+            },
+        },
+    };
+    const { server, requests } = uiFixtureModel("New project", spec);
+    try {
+        await withFixtureSession(
+            server.port,
+            async (s) => {
+                const screen = () => s.screenRows().join("\n");
+                /** Click the first cell showing `text`, as a terminal reports a mouse click (SGR, 1-based). */
+                const click = async (text: string) => {
+                    const rows = s.screenRows();
+                    const y = rows.findIndex((r) => r.includes(text));
+                    check(y >= 0, `"${text}" is on screen to click`, rows);
+                    const x = rows[y]!.indexOf(text) + 1;
+                    await s.send(`\x1b[<0;${x + 1};${y + 1}M`, 0.1);
+                    await s.send(`\x1b[<0;${x + 1};${y + 1}m`, 0.6);
+                };
+                await s.pump(7);
+                await s.send("set up a project\r", 5.0);
+                check((requests[0]?.tools ?? []).includes("ui"), "the model is offered ui", requests[0]?.tools);
+                check(screen().includes("UI-DONE."), "the call returned and the turn ended without waiting", s.screenRows());
+                check(/Shown in the chat/.test(requests[1]?.messages ?? ""), "the model was told the UI stays in the chat", requests[1]?.messages.slice(-400));
+                check(/╭─ New project/.test(screen()) && screen().includes("[ Create ]"), "the form is in the transcript", s.screenRows());
+                check(!screen().includes("◆ ui") && !s.screenRows().some((r) => r.startsWith("▎") && r.includes("New project")), "drawn on its own: no tool header, no rail", s.screenRows());
+
+                // Hovering a clickable widget asks for the hand pointer (OSC 22); leaving it, the arrow.
+                const hover = async (text: string) => {
+                    const rows = s.screenRows();
+                    const y = rows.findIndex((r) => r.includes(text));
+                    await s.send(`\x1b[<35;${rows[y]!.indexOf(text) + 2};${y + 1}M`, 0.4);
+                };
+                const pointerAsks = () => [...s.raw.matchAll(/\x1b\]22;(\w+)\x1b\\/g)].map((m) => m[1]);
+                await hover("[ Create ]");
+                check(pointerAsks().at(-1) === "pointer", "hovering a button turns the pointer into a hand", pointerAsks());
+                await hover("set up a project");
+                check(pointerAsks().at(-1) === "default", "and moving off it turns it back", pointerAsks());
+
+                await click("my-app");
+                await s.send("demo", 0.6);
+                await s.send("\r", 0.6);
+                check(screen().includes("› demo"), "clicking the field and typing fills it", s.screenRows());
+                check(requests.length === 2, "and Enter in the field sent nothing to the model", requests.length);
+
+                await click("Team");
+                check(screen().includes("● Team"), "clicking a row picks it", s.screenRows());
+
+                await click("[ Create ]");
+                await s.pump(4);
+                const sent = requests[2]?.messages ?? "";
+                check(sent.includes("[ui: New project] submitted"), "the button sends the form to the model as a message", sent.slice(-500));
+                check(sent.includes('\\"name\\":\\"demo\\"') && sent.includes('\\"plan\\":\\"team\\"'), "with the values typed and picked", sent.slice(-500));
+                check(screen().includes("● Team"), "and the UI is still there, as the user left it", s.screenRows());
+
+                // The prompt never lost the keyboard, and clicks still navigate.
+                await s.send("\x05", 1.0);
+                await click("UI-DONE.");
+                check(s.screenRows().some((r) => r.includes("▌") && r.includes("UI-DONE.")), "after all that, ctrl+e and a click still select an entry", s.screenRows());
+            },
+            { settings: UI_SETTINGS },
+        );
+    } finally {
+        server.stop(true);
+    }
+}
+
+/**
+ * A `ui` call draws while its input streams: with the input trickling in over
+ * seconds, the screen must show part of the UI, then more of it, before the
+ * call lands — not nothing, then everything.
+ */
+async function testUiStreaming(): Promise<void> {
+    const ROWS = 20;
+    const ids = Array.from({ length: ROWS }, (_, i) => `r${i}`);
+    const spec = {
+        root: "list",
+        elements: {
+            list: { type: "Stack", props: {}, children: ids },
+            ...Object.fromEntries(ids.map((id, i) => [id, { type: "Text", props: { content: `Metric row ${String(i + 1).padStart(2, "0")}` }, children: [] }])),
+        },
+    };
+    const server = Bun.serve({
+        port: 0,
+        idleTimeout: 30,
+        fetch: async (req) => {
+            const body = (await req.json().catch(() => ({}))) as { tools?: unknown[]; messages?: unknown };
+            const messages = JSON.stringify(body.messages ?? []);
+            if (!body.tools?.length) return streamedReply("Rows");
+            return messages.includes("tool_result") ? streamedReply("UI-DONE.") : trickledToolCall("toolu_ui_s", "ui", { title: "Rows", spec }, 300, 12);
+        },
+    });
+    try {
+        await withFixtureSession(
+            server.port,
+            async (s) => {
+                await s.pump(7);
+                await s.send("show rows\r", 0.3);
+                const counts: number[] = [];
+                for (let i = 0; i < 40 && !s.screenRows().join("\n").includes("UI-DONE."); i++) {
+                    counts.push(s.screenRows().filter((r) => /Metric row \d\d/.test(r)).length);
+                    await s.pump(0.15);
+                }
+                const partial = new Set(counts.filter((n) => n > 0 && n < ROWS));
+                check(partial.size >= 3, "rows appear a few at a time while the input streams", counts);
+                await s.pump(2);
+                check(s.screenRows().filter((r) => /Metric row \d\d/.test(r)).length === ROWS, "and every row is there once the call lands", s.screenRows());
+            },
+            { settings: UI_SETTINGS, rows: 40 },
+        );
+    } finally {
+        server.stop(true);
+    }
+}
+
 const SCENARIOS: Record<string, () => Promise<void>> = {
+    "ui-streaming": testUiStreaming,
     "rc-live": testRcLiveSessions,
     "resume-paging": testResumePaging,
     rc: testRemoteControl,
@@ -2069,6 +2272,7 @@ const SCENARIOS: Record<string, () => Promise<void>> = {
     click: testClickSelectsAnEntry,
     refresh: testRefresh,
     "code-mode": testCodeMode,
+    "ui-tool": testUiTool,
 };
 
 async function main(): Promise<number> {

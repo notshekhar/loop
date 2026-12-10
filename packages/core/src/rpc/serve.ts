@@ -197,7 +197,7 @@ export function startWebServer(
     const rpc = new RpcServer({
         remote: true,
         ...(opts.version ? { version: opts.version } : {}),
-        ...(opts.live ? { live: opts.live, askBridge: false } : {}),
+        ...(opts.live ? { live: opts.live, askBridge: false, approvalBridge: false } : { uiSurface: true }),
     });
     // Every open socket: workspace events (terminal output, git progress) go
     // to all of them, and each client picks out the terminals it shows.
