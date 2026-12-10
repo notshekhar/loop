@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.21.49] - 2026-12-10
+
+### Added
+
+- **The agent can draw UIs in the chat** with the new `ui` tool (setting `ui`, off by default; turn it on in `/settings` or the desktop app's Settings as **custom UI**). Charts, tables, stat tiles, meters, tabs and forms are drawn right in the transcript, in the terminal and in the desktop app, from the same [json-render](https://json-render.dev) spec. There is no tool name or box around it: the UI is the row. It draws while the model writes it (on models that stream tool input; Grok sends it all at once at the end), stays in the chat, and the call never waits. Use it with the mouse: click list rows, checkboxes, tabs and buttons, click a field to type into it. In the terminal the pointer turns into a hand over anything clickable. A submit button sends what you entered to the model as a new message, and the UI stays usable after.
+- **The desktop app asks before bash and native agents' tools.** With approvals on, the prompts for loop's bash, file access and Claude Code's and Codex's own tools now reach the desktop and web apps, with the same allow once / always / deny choices as the terminal.
+
+### Changed
+
+- Native agents' todo lists show as loop's checklist in the desktop app.
+
 ## [0.21.48] - 2026-11-28
 
 ### Added
