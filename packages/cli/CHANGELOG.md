@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.0] - 2026-12-12
+
+loop's first stable release.
+
+### Added
+
+- **Threads that talk to each other, with or without a team.** The new `threads` tool lets the agent find other threads (search titles and what was said in them), start a new one in the background, message any thread, read what it replied since it last looked, and stop a running turn. When a thread finishes the turn that carried the agent's message, the agent is told on its own: on its next step if it is busy, or with a new turn if it is idle. No polling. Messages and updates show as cards in the terminal and the desktop app. On by default where turns can run in the background (terminal, desktop, serve); turn it off with the `threadTools` setting or **threads tool** in the desktop app's Settings.
+
+### Changed
+
+- **Background shells:** the panel now shows a burst's last line (a dev server's "ready" message no longer goes missing), the agent reads output without colour codes, output handling is about 7× faster, stopping a shell sends SIGTERM and gives it 2 seconds to clean up before killing it, characters split across chunks no longer show as `��`, and long reads start at a whole line.
+- **Faster startup with an expired sign-in.** A refresh token the server has rejected is remembered, so loop stops spending ~0.5 s on every launch retrying it. Sign in again to clear it.
+- **The rtk extension no longer freezes loop** for 10–30 ms on every bash call; it asks rtk in the background.
+- **AI SDK 7.1.** All providers updated (xAI now uses its v5 package). MCP servers with a configured OAuth client secret only receive the secret once the login has pinned its authorization server.
+
 ## [0.21.49] - 2026-12-10
 
 ### Added

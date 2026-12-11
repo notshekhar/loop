@@ -182,7 +182,7 @@
     },
     "packages/cli": {
       "name": "@notshekhar/loop",
-      "version": "0.21.49",
+      "version": "1.0.0",
       "bin": {
         "loop": "./dist/cli.js",
         "lp": "./dist/cli.js",
@@ -202,7 +202,7 @@
     },
     "packages/core": {
       "name": "@notshekhar/loop-core",
-      "version": "0.21.49",
+      "version": "1.0.0",
       "dependencies": {
         "@ai-sdk/amazon-bedrock": "^5.0.160",
         "@ai-sdk/anthropic": "^4.0.119",
@@ -253,7 +253,7 @@
     },
     "packages/tui": {
       "name": "@notshekhar/loop-tui",
-      "version": "0.21.49",
+      "version": "1.0.0",
       "dependencies": {
         "get-east-asian-width": "^1.6.0",
         "marked": "^18.0.5",
