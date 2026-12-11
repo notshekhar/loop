@@ -3,6 +3,7 @@ import { agentExists } from "../../agent/agents";
 import { THINKING_LEVELS, type ThinkingLevel } from "../../agent/thinking";
 import { runInSession } from "../../host/session-scope";
 import { dropTeamTurn, mayRunTeamTurn, memberRunConfig, wakeTeamInbox, type TeamTurnMeta } from "../../teams";
+import { wakeThreadWatcher } from "../../threads";
 import type { BtwMeta } from "../../types";
 import { abortTurn, type ActiveSession } from "./active-session";
 import { broadcast } from "./event-stream";
@@ -101,6 +102,7 @@ export class TurnRunner {
             if (ctx.running) return;
         }
         wakeTeamInbox(id);
+        wakeThreadWatcher(id);
     }
 
     /**
@@ -109,7 +111,7 @@ export class TurnRunner {
      * stopped since it was queued is turned down, its mail back in the inbox.
      */
     private runTeamTurn(id: string, ctx: ActiveSession, input: string, team: TeamTurnMeta): void {
-        if (!mayRunTeamTurn(id)) {
+        if (!mayRunTeamTurn(id, team)) {
             dropTeamTurn(team);
             return;
         }

@@ -24,6 +24,7 @@ import {
 } from "../../tools";
 import type { Session } from "../../sessions";
 import { REPORT_TOOL, SEND_MESSAGE_TOOL, SPAWN_THREADS_TOOL, TEAM_BOARD_TOOL, WAIT_FOR_TEAM_TOOL } from "../../teams";
+import { THREADS_TOOL_NAME } from "../../threads";
 import type { TurnEmitter } from "../events";
 
 type ToolMap = Record<string, unknown>;
@@ -42,6 +43,7 @@ const DIRECT_TOOLS: ReadonlySet<string> = new Set([
     TEAM_BOARD_TOOL,
     WAIT_FOR_TEAM_TOOL,
     REPORT_TOOL,
+    THREADS_TOOL_NAME,
 ]);
 
 /** Native agents (Claude Code, Cursor…) run their own tools, so they never fold. */

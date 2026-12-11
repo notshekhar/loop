@@ -14,6 +14,7 @@ import { authorizeServer, registrationAdvice } from "../src/mcp/authorize";
 import { clearMcpAuth, hasStoredTokens } from "../src/mcp/oauth";
 import { McpOAuthProvider } from "../src/mcp/oauth";
 import type { HttpServerConfig } from "../src/mcp/config";
+import { useTempMcpAuth } from "./helpers/temp-mcp-auth";
 import {
     ACCESS_TOKEN,
     CLIENT_ID,
@@ -28,6 +29,8 @@ const cleanup: Array<() => void> = [];
 afterEach(() => {
     while (cleanup.length) cleanup.pop()?.();
 });
+// After the cleanup above, so its clearMcpAuth calls still hit the temp store.
+useTempMcpAuth();
 
 function serve(mode: "sse" | "unauthorized" | "oauth"): MockRemoteServer {
     const server = startMockRemoteServer(mode);

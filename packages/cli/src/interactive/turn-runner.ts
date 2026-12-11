@@ -14,6 +14,7 @@ import {
     teamOf,
     TURN_EVENT_NAMES,
     wakeTeamInbox,
+    wakeThreadWatcher,
     type BtwMeta,
     type TeamTurnMeta,
 } from "@notshekhar/loop-core";
@@ -436,6 +437,8 @@ export function createTurnRunner(state: AppState, deps: AppDeps, ctx: CommandCon
             // A thread team member: mail that arrived after its last step
             // starts its next turn (no-op while a queued input is running).
             if (teamOf(activeSession.id)) wakeTeamInbox(activeSession.id);
+            // A thread it messaged finished during this turn's last step.
+            wakeThreadWatcher(activeSession.id);
         }
     };
 

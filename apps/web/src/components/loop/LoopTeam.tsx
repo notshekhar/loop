@@ -285,6 +285,8 @@ export const LoopTeamCard = memo(function LoopTeamCard({
             key={mail.id}
             kind={kind}
             {...(kind === "update" ? {} : { sender: sender(mail.from) })}
+            // No team: a thread the agent messaged has finished (the threads tool).
+            {...(kind === "update" && entry.teamId === undefined ? { label: "Thread update" } : {})}
           >
             <Prose cwd={cwd} text={mail.text} threadRef={threadRef} />
           </TeamMessageCard>

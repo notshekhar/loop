@@ -21,6 +21,7 @@ import type { GenericOAuthCredentials } from "../../types";
 import { authStore } from "../storage";
 import { generatePKCE } from "./pkce";
 import type { OAuthLoginCallbacks, OAuthProviderInterface } from "./types";
+import { DEAD_REFRESH_ERRORS } from "../dead-refresh";
 
 export const CHATGPT_ISSUER = "https://auth.openai.com";
 const AUTHORIZE_URL = `${CHATGPT_ISSUER}/api/accounts/authorize`;
@@ -261,16 +262,6 @@ async function startCallbackServer() {
 }
 
 // ─── Token endpoint ─────────────────────────────────────────────────────────
-
-/** OAuth error codes after which the refresh token is dead and only a new sign-in helps. */
-const DEAD_REFRESH_ERRORS = new Set([
-    "invalid_grant",
-    "invalid_refresh_token",
-    "token_expired",
-    "refresh_token_expired",
-    "refresh_token_invalidated",
-    "refresh_token_reused",
-]);
 
 async function postToken(body: Record<string, string>): Promise<Record<string, unknown>> {
     const res = await fetch(TOKEN_URL, {

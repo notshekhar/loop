@@ -470,7 +470,7 @@ function teamPayloadOf(data: TeamPart["data"]): Record<string, unknown> {
   const peer = (p: { id: string; title: string }) => ({ id: p.id, threadId: clientThreadIdFor(p.id), title: p.title });
   return {
     kind: data.kind,
-    teamId: data.teamId,
+    ...(data.teamId ? { teamId: data.teamId } : {}),
     ...(data.from ? { from: peer(data.from) } : {}),
     ...(data.title ? { title: data.title } : {}),
     ...(data.text ? { text: data.text } : {}),

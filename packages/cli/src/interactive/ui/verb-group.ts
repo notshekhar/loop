@@ -121,6 +121,10 @@ const KIND = {
     report: { past: "Reported", present: "Reporting", nounOne: "to the lead", nounMany: "to the lead", folds: false },
     message: { past: "Messaged", present: "Messaging", nounOne: "teammate", nounMany: "teammates", folds: true },
     board: { past: "Updated", present: "Updating", nounOne: "team board", nounMany: "team board", folds: true },
+
+    // The threads tool (core threads/): finding, starting, messaging and
+    // reading other threads. Chatter like team mail, so it folds.
+    thread: { past: "Worked with", present: "Working with", nounOne: "thread", nounMany: "threads", folds: true },
 } as const satisfies Record<string, VerbGroupKind>;
 
 export type VerbGroupKindId = keyof typeof KIND;
@@ -156,6 +160,7 @@ const BUILTIN: Record<string, VerbGroupKindId> = {
     report: "report",
     send_message: "message",
     team_board: "board",
+    threads: "thread",
 };
 
 /**

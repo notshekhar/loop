@@ -63,7 +63,7 @@ function mailLines(team: TeamTurnMeta): string[] {
             mail.kind === "report"
                 ? ok("✔ ") + accentTitle(`Report from "${mail.from.title}"`)
                 : mail.kind === "update"
-                  ? accent("⧉ ") + dim("Team update")
+                  ? accent("⧉ ") + dim(team.teamId === undefined ? "Thread update" : "Team update")
                   : accent("✉ ") + accentTitle(`Message from "${mail.from.title}"`);
         lines.push(head);
         for (const line of mail.text.trim().split("\n")) lines.push(`  ${dim(line)}`);

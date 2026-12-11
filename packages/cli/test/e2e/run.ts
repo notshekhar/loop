@@ -520,11 +520,18 @@ async function testShellsPanel(): Promise<void> {
         await fill(s, 20);
         const committedBefore = s.committed();
 
-        await s.send("/shells run sleep 30\r", 2.0);
+        // A burst ending in silence: the panel must show its last line with
+        // no more output arriving to carry it there.
+        await s.send("/shells run printf '\\033[32mboot\\033[0m\\n'; sleep 0.1; echo ready-340ms; sleep 30\r", 2.0);
         let rows = s.screenRows();
         check(
             rows.some((r) => r.includes("bash_1")),
             "the shell shows up on screen",
+            rows.slice(-12),
+        );
+        check(
+            rows.some((r) => /^\[~\] bash_1 .*\s{2}ready-340ms\s+\d+s$/.test(r.trimEnd())),
+            "the panel shows the burst's last line",
             rows.slice(-12),
         );
         check(!hasDuplicates(s), "starting one printed nothing twice", duplicates(s));
@@ -2089,6 +2096,60 @@ function uiFixtureModel(title: string, spec: unknown) {
 }
 
 /**
+ * The model behind the threads scenario: the lead starts a helper thread and
+ * ends its turn; the helper answers a moment later in the background; the
+ * lead is woken by the update and reads the answer.
+ */
+function threadsFixtureModel() {
+    const offered: string[][] = [];
+    const server = Bun.serve({
+        port: 0,
+        idleTimeout: 30,
+        fetch: async (req) => {
+            const body = (await req.json().catch(() => ({}))) as { tools?: { name: string }[]; messages?: unknown[] };
+            const tools = (body.tools ?? []).map((t) => t.name);
+            if (tools.length === 0) return streamedReply("Helper");
+            offered.push(tools);
+            const messages = JSON.stringify(body.messages ?? []);
+            if (JSON.stringify(body.messages?.[0] ?? "").includes("<thread-message")) {
+                // Slower than the lead, so the lead is idle when the answer lands.
+                await Bun.sleep(1500);
+                return streamedReply("HELPER-ANSWER-42");
+            }
+            if (messages.includes("HELPER-ANSWER-42")) return streamedReply("LEAD-READ-IT.");
+            const update = /Thread update: Thread .{0,40}?\(id (\w+)\)/.exec(messages);
+            if (update) return streamedToolCall("toolu_read", "threads", { action: "read", id: update[1] });
+            if (messages.includes("Started thread")) return streamedReply("LEAD-STARTED.");
+            return streamedToolCall("toolu_start", "threads", { action: "start", title: "Checker", message: "is it green?" });
+        },
+    });
+    return { server, offered };
+}
+
+/**
+ * The threads tool, no team: the lead starts a helper and its turn ends; the
+ * helper answers in the background; the lead is woken by a "Thread update"
+ * card (never a raw reminder in a user box) and reads the answer.
+ */
+async function testThreads(): Promise<void> {
+    const { server, offered } = threadsFixtureModel();
+    try {
+        await withFixtureSession(server.port, async (s) => {
+            const screen = () => s.screenRows().join("\n");
+            await s.pump(7);
+            await s.send("ask a helper thread\r", 8.0);
+            check((offered[0] ?? []).includes("threads"), "the model is offered threads", offered[0]);
+            check(screen().includes("LEAD-STARTED."), "the lead's own turn ended without waiting", s.screenRows());
+            check(screen().includes("Thread update"), "the lead was woken by a thread update card", s.screenRows());
+            check(screen().includes("LEAD-READ-IT."), "the woken lead read the helper's answer", s.screenRows());
+            check(!screen().includes("<system-reminder>"), "no raw reminder is drawn", s.screenRows());
+        });
+    } finally {
+        server.stop(true);
+    }
+}
+
+/**
  * The ui tool: the model draws a form, the call returns at once and the turn
  * ends — nothing waits on the UI. The user then works it with the MOUSE (click
  * the field and type, click a list row, click the button) while the prompt
@@ -2273,6 +2334,7 @@ const SCENARIOS: Record<string, () => Promise<void>> = {
     refresh: testRefresh,
     "code-mode": testCodeMode,
     "ui-tool": testUiTool,
+    threads: testThreads,
 };
 
 async function main(): Promise<number> {

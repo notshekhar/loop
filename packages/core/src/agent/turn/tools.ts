@@ -41,6 +41,7 @@ import { getMcpManager, isMcpEnabled, shouldUseToolSearch } from "../../mcp";
 import { getExtensionHost } from "../../extensions";
 import type { TurnContext } from "../../extensions/api";
 import { createTeamTools, isThreadTeamsEnabled } from "../../teams";
+import { createThreadsTool, isThreadsToolAvailable, THREADS_TOOL_NAME } from "../../threads";
 import { getAgentPrompt, getAgentTools, isReadOnlyBashAgent } from "../agents";
 import type { Skill } from "../skills";
 import { createTaskTool } from "../subagent";
@@ -217,6 +218,11 @@ function addParentOnlyTools(tools: ToolMap, opts: RunTurnOptions, allowed: Allow
                 ...(opts.thinkingLevel ? { thinkingLevel: opts.thinkingLevel } : {}),
             }),
         );
+    }
+    // Threads (default on where a host can run background turns): same gate
+    // as the team tools — they start writers, and native agents run their own loop.
+    if (isThreadsToolAvailable() && isUnrestricted(allowed) && !isNativeAgentProvider(extra.provider)) {
+        tools[THREADS_TOOL_NAME] = createThreadsTool({ sessionId: session.id, cwd: opts.cwd, modelId: opts.modelId });
     }
     // Ask tool: the `askUser` setting AND a live interactive UI bridge
     // (absent in print mode, so the tool is never offered there).

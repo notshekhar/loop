@@ -64,17 +64,17 @@ export function getShellEnv(): NodeJS.ProcessEnv {
     return { ...process.env, [pathKey]: updated };
 }
 
+/**
+ * Terminal escape sequences: CSI (colours, cursor moves), OSC (titles, links),
+ * charset selects and the two-byte forms. Dropping only the ESC byte would
+ * leave `[32m` in the text — noise a model pays tokens to read.
+ */
+const ESCAPE_SEQUENCE = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[@-_7-8=>]/g;
+/** Control characters other than tab, newline and carriage return, plus the interlinear annotation marks. */
+const CONTROL_CHARACTER = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufff9-\ufffb]/g;
+
 export function sanitizeBinaryOutput(str: string): string {
-    return Array.from(str)
-        .filter((char) => {
-            const code = char.codePointAt(0);
-            if (code === undefined) return false;
-            if (code === 0x09 || code === 0x0a || code === 0x0d) return true;
-            if (code <= 0x1f) return false;
-            if (code >= 0xfff9 && code <= 0xfffb) return false;
-            return true;
-        })
-        .join("");
+    return str.replace(ESCAPE_SEQUENCE, "").replace(CONTROL_CHARACTER, "");
 }
 
 const trackedDetachedChildPids = new Set<number>();
@@ -103,4 +103,39 @@ export function killProcessTree(pid: number): void {
             } catch {}
         }
     }
+}
+
+/**
+ * How long a stopped shell gets to clean up before it is killed outright:
+ * long enough for `docker compose` to take its containers down or a watcher to
+ * drop its lock file, short enough that "stop" still feels immediate.
+ */
+export const STOP_GRACE_MS = 2000;
+
+/** Whether any process in the group led by `pid` is still alive. */
+function groupAlive(pid: number): boolean {
+    try {
+        process.kill(-pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Ask a detached process tree to stop (SIGTERM to its group), then SIGKILL
+ * whatever is left after the grace period. The way out of loop itself must not
+ * wait for this — it uses killProcessTree, which is synchronous.
+ */
+export function stopProcessTree(pid: number, graceMs = STOP_GRACE_MS): void {
+    if (process.platform === "win32") return killProcessTree(pid);
+    try {
+        process.kill(-pid, "SIGTERM");
+    } catch {
+        return killProcessTree(pid);
+    }
+    const timer = setTimeout(() => {
+        if (groupAlive(pid)) killProcessTree(pid);
+    }, graceMs);
+    timer.unref?.();
 }

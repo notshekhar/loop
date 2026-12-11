@@ -75,7 +75,8 @@ export interface LoopTeamPeer {
 /** Something the thread team wrote into this thread (a brief, mail). */
 export interface LoopTeamEntry {
   readonly kind: "spawn" | "mail";
-  readonly teamId: string;
+  /** Absent for mail between threads outside any team (the threads tool). */
+  readonly teamId?: string;
   readonly from?: LoopTeamPeer;
   readonly title?: string;
   readonly text?: string;
@@ -208,7 +209,8 @@ function peerOf(value: unknown): LoopTeamPeer | null {
 
 export function loopTeamOf(entry: LoopCarrier): LoopTeamEntry | null {
   const team = record(entry.loop?.team);
-  if (!team || (team.kind !== "spawn" && team.kind !== "mail") || typeof team.teamId !== "string") return null;
+  if (!team || (team.kind !== "spawn" && team.kind !== "mail")) return null;
+  if (team.teamId !== undefined && typeof team.teamId !== "string") return null;
   const from = peerOf(team.from);
   const mail = Array.isArray(team.mail)
     ? team.mail.flatMap((raw) => {
@@ -222,7 +224,7 @@ export function loopTeamOf(entry: LoopCarrier): LoopTeamEntry | null {
     : undefined;
   return {
     kind: team.kind,
-    teamId: team.teamId,
+    ...(typeof team.teamId === "string" ? { teamId: team.teamId } : {}),
     ...(from ? { from } : {}),
     ...(typeof team.title === "string" ? { title: team.title } : {}),
     ...(typeof team.text === "string" ? { text: team.text } : {}),

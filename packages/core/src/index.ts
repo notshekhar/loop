@@ -34,6 +34,7 @@ export * from "./tools";
 export * from "./artifacts";
 export * from "./agent";
 export * from "./teams";
+export * from "./threads";
 export * from "./commands";
 export * from "./rpc";
 export * from "./host";

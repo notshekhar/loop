@@ -39,7 +39,8 @@ export interface TeamMailView {
  */
 export interface TeamTurnMeta {
     readonly kind: "spawn" | "mail";
-    readonly teamId: string;
+    /** Absent for mail between threads outside any team (the `threads` tool). */
+    readonly teamId?: string;
     /** spawn: the lead that started this member. */
     readonly from?: TeamPeer;
     /** spawn: this thread's own title. */
@@ -267,15 +268,20 @@ function mailIds(team: TeamTurnMeta): number[] {
 
 /**
  * Whether a team turn a host queued may still run. One queued behind a busy
- * thread can outlive the team's stop, or the thread's own membership.
+ * thread can outlive the team's stop, or the thread's own membership. Mail
+ * from outside any team (the threads tool) belongs to no team that could
+ * stop, so it always may.
  */
-export function mayRunTeamTurn(sessionId: string): boolean {
+export function mayRunTeamTurn(sessionId: string, turn?: TeamTurnMeta): boolean {
+    if (turn && turn.teamId === undefined) return true;
     const team = teamOf(sessionId);
     return !!team && !isTeamStopped(team.teamId);
 }
 
 /** A queued team turn will never run: its mail goes back to the inbox for whatever wakes the thread next. */
 export function dropTeamTurn(team: TeamTurnMeta): void {
+    // Mail from outside a team never sat in the team inbox, so it has nowhere to go back to.
+    if (team.teamId === undefined) return;
     returnToInbox(mailIds(team));
 }
 

@@ -17,6 +17,7 @@ import {
     killSessionShells,
     killShell,
     listShells,
+    onShellChange,
     readShell,
     registerShell,
     resetShellRegistry,
@@ -276,6 +277,78 @@ describe("reads", () => {
     test("reading an unknown shell returns undefined", () => {
         expect(readShell(SESSION, "bash_99")).toBeUndefined();
         expect(killShell(SESSION, "bash_99")).toBeUndefined();
+    });
+});
+
+describe("what the panel and the model see of the output", () => {
+    test("the last line of a burst reaches the panel even when nothing follows it", async () => {
+        let seen: string[] = [];
+        onShellChange((info) => {
+            seen = info.preview;
+        });
+        const s = start("echo banner; sleep 0.05; echo 'ready in 340ms'; sleep 30");
+        await until(() => seen.includes("ready in 340ms"), "the ready line shown", 2000);
+        killShell(SESSION, s.id);
+    });
+
+    test("colour codes are gone from what the model reads", async () => {
+        const s = start("printf '\\033[32m✓\\033[39m ready \\033[2min 340ms\\033[22m\\033(B\\n'");
+        await settled(s.id);
+        await until(() => listShells(SESSION)[0]!.bytes > 0, "output counted");
+        expect(readShell(SESSION, s.id)?.text).toBe("✓ ready in 340ms\n");
+    });
+
+    test("a character split across two chunks shows whole in the preview", async () => {
+        const s = start("printf '\\342\\234'; sleep 0.2; printf '\\223 done\\n'");
+        await settled(s.id);
+        await until(() => listShells(SESSION)[0]!.bytes === 9, "all bytes counted");
+        expect(listShells(SESSION)[0]!.preview).toEqual(["✓ done", ""]);
+    });
+
+    test("a chunk far bigger than the panel still previews its last line", async () => {
+        const s = start('for i in $(seq 1 20000); do echo "line $i of a chatty server"; done');
+        await settled(s.id);
+        await until(() => listShells(SESSION)[0]!.preview.includes("line 20000 of a chatty server"), "last line shown");
+        expect(listShells(SESSION)[0]!.preview.length).toBeLessThanOrEqual(3);
+    });
+
+    test("a capped read starts at a whole line", async () => {
+        // 20,000 rows of 6 bytes: the cap's cut at byte 70,000 lands inside a ✓.
+        const s = start("for i in $(seq 1 20000); do printf 'ab✓\\n'; done");
+        await settled(s.id);
+        await until(() => listShells(SESSION)[0]!.bytes === 120_000, "all output counted");
+        const read = readShell(SESSION, s.id)!;
+        expect(read.text.startsWith("ab✓\n")).toBe(true);
+        expect(read.text).not.toContain("\uFFFD");
+        expect(read.skippedBytes + Buffer.byteLength(read.text)).toBe(120_000);
+    });
+});
+
+describe("stopping a shell", () => {
+    test("it gets SIGTERM first, so it can clean up, and reads as killed", async () => {
+        const s = start("trap 'echo cleaned-up; exit 0' TERM; echo started; while :; do sleep 0.05; done");
+        await until(() => readShell(SESSION, s.id, { advance: false })?.text.includes("started") === true, "started");
+        killShell(SESSION, s.id);
+        const done = await settled(s.id);
+        expect(done.status).toBe("killed");
+        await until(
+            () => readShell(SESSION, s.id, { advance: false })?.text.includes("cleaned-up") === true,
+            "cleanup ran",
+        );
+    });
+
+    test("one that ignores SIGTERM is killed after the grace period", async () => {
+        const s = start("trap '' TERM; while :; do sleep 0.05; done");
+        await new Promise((r) => setTimeout(r, 200));
+        killShell(SESSION, s.id);
+        expect((await settled(s.id, SESSION, 5000)).status).toBe("killed");
+    });
+
+    test("loop's own exit does not wait: everything is gone at once", async () => {
+        const s = start("trap '' TERM; while :; do sleep 0.05; done");
+        await new Promise((r) => setTimeout(r, 200));
+        killAllBashChildren();
+        expect((await settled(s.id, SESSION, 500)).status).toBe("killed");
     });
 });
 

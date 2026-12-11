@@ -70,7 +70,7 @@ export interface BashToolContext {
     confineToCwd?: { network: SandboxConfig["network"]; denyRead?: string[]; allowRead?: string[] };
 }
 
-interface SpawnOptions {
+export interface SpawnOptions {
     env?: NodeJS.ProcessEnv;
     shellPath?: string;
     /** Pre-built spawn argv (sandbox wrapper). When set, `command` is ignored. */
@@ -80,9 +80,10 @@ interface SpawnOptions {
 /**
  * Spawn the command, shared by the foreground and background paths so a
  * background shell gets the same shell resolution, PATH and sandbox wrapper as
- * a foreground one. Throws if the cwd is gone.
+ * a foreground one — and `/shells run`, so a server the user starts is spawned
+ * the same way as one the agent starts. Throws if the cwd is gone.
  */
-function spawnBash(command: string, cwd: string, opts: SpawnOptions) {
+export function spawnBash(command: string, cwd: string, opts: SpawnOptions = {}) {
     if (!existsSync(cwd)) {
         throw new Error(`Working directory does not exist: ${cwd}\nCannot execute bash commands.`);
     }

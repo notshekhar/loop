@@ -33,6 +33,11 @@ export class CachedStore {
         private options: { configPath: string },
     ) {}
 
+    /** The file this store reads and writes. */
+    get path(): string {
+        return this.options.configPath;
+    }
+
     /** Point the store at another file; the next read comes from there. */
     relocate(configPath: string): void {
         this.options = { configPath };

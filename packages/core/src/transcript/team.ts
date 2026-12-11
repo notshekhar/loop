@@ -24,12 +24,14 @@ export interface TeamEntryMeta {
 
 /** A team entry as the card its transcript part is — null when the meta is unusable. */
 export function teamPartOf(meta: TeamEntryMeta | undefined, text: string): TeamPart | null {
-    if (!meta || (meta.kind !== "spawn" && meta.kind !== "mail") || typeof meta.teamId !== "string") return null;
+    if (!meta || (meta.kind !== "spawn" && meta.kind !== "mail")) return null;
+    // No teamId: mail between threads outside any team (the threads tool).
+    if (meta.teamId !== undefined && typeof meta.teamId !== "string") return null;
     return {
         type: "data-team",
         data: {
             kind: meta.kind,
-            teamId: meta.teamId,
+            ...(meta.teamId ? { teamId: meta.teamId } : {}),
             ...(meta.from ? { from: { id: meta.from.id, title: meta.from.title } } : {}),
             ...(meta.title ? { title: meta.title } : {}),
             ...(meta.kind === "spawn" ? { text } : {}),

@@ -14,18 +14,16 @@
  * typing a command into their own shell has already approved it. It lands in
  * the same registry, so a server the user starts is one the agent can read.
  */
-import { spawn } from "node:child_process";
 import type { SelectItem } from "@notshekhar/loop-tui";
 import {
-    formatDuration,
-    getShellConfig,
-    getShellEnv,
     killSessionShells,
     killShell,
     listShells,
     readShell,
     registerShell,
     runningShellCount,
+    shellStatusText,
+    spawnBash,
     MAX_BACKGROUND_SHELLS,
     type CommandContext,
     type ShellInfo,
@@ -39,13 +37,6 @@ type ShellsHandlers = Pick<CommandContext, "manageShells">;
 /** The picker's "stop every running shell" row — not a shell id, so it cannot collide with one. */
 const STOP_ALL = "\0stop-all";
 
-function statusText(s: ShellInfo): string {
-    if (s.status === "running") return `running ${formatDuration(Date.now() - s.startedAt)}`;
-    if (s.status === "killed") return "killed";
-    if (s.status === "failed") return "failed to start";
-    return s.exitCode === 0 ? "exited 0" : `exited ${s.exitCode ?? "?"}`;
-}
-
 function firstLine(command: string): string {
     return command.split("\n")[0];
 }
@@ -57,7 +48,7 @@ export function shellPickerItems(shells: readonly ShellInfo[]): SelectItem[] {
     const items: SelectItem[] = ordered.map((s) => ({
         value: s.id,
         label: `${s.id}  ${firstLine(s.command)}`,
-        description: statusText(s),
+        description: shellStatusText(s),
     }));
     if (running.length > 1) {
         items.unshift({ value: STOP_ALL, label: `Stop all ${running.length} running shells`, description: "" });
@@ -103,13 +94,7 @@ export function createShellsHandlers(state: AppState, deps: AppDeps): ShellsHand
             return fail(`Already running ${MAX_BACKGROUND_SHELLS} shells — stop one first.`);
         }
         try {
-            const { shell, args: shellArgs } = getShellConfig();
-            const child = spawn(shell, [...shellArgs, command], {
-                cwd: state.cwd,
-                detached: process.platform !== "win32",
-                env: getShellEnv(),
-                stdio: ["ignore", "pipe", "pipe"],
-            });
+            const child = spawnBash(command, state.cwd);
             const info = registerShell({ sessionId: sessionId(), command, cwd: state.cwd, child });
             history.addSystem(`${info.id} started (pid ${info.pid ?? "?"}) · ${command}`);
         } catch (err) {
@@ -128,7 +113,7 @@ export function createShellsHandlers(state: AppState, deps: AppDeps): ShellsHand
         const body = result.text.trim();
         say(
             [
-                heading(`${result.info.id} — ${statusText(result.info)}`),
+                heading(`${result.info.id} — ${shellStatusText(result.info)}`),
                 dim(firstLine(result.info.command)),
                 "",
                 body || dim("(no output yet)"),

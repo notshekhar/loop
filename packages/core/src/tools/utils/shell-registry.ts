@@ -37,9 +37,16 @@
  */
 import { closeSync, mkdirSync, openSync, readSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import type { ChildProcess } from "node:child_process";
 import { debugLog } from "../../debug";
-import { killProcessTree, killTrackedDetachedChildren, sanitizeBinaryOutput, untrackDetachedChildPid } from "./shell";
+import {
+    killProcessTree,
+    killTrackedDetachedChildren,
+    sanitizeBinaryOutput,
+    stopProcessTree,
+    untrackDetachedChildPid,
+} from "./shell";
 import { MAX_LOG_BYTES, compactLog, pruneShellLogs, shellLogRoot } from "./shell-logs";
 
 /** Live shells per session. Beyond this, starting another is refused — the cap
@@ -52,6 +59,13 @@ export const MAX_READ_BYTES = 50_000;
 
 /** Rows kept in memory for the panel's one-line preview. */
 const PREVIEW_LINES = 3;
+
+/**
+ * How much of a chunk the preview looks at. The panel shows one line, and
+ * cleaning a whole 64 KB chunk for it was most of the cost of handling a
+ * chatty shell's output (measured: ~1 s per 100 MB, all on the TUI thread).
+ */
+const PREVIEW_TAIL_CHARS = 2048;
 
 export type ShellStatus = "running" | "exited" | "killed" | "failed";
 
@@ -94,6 +108,10 @@ interface ShellRecord extends ShellInfo {
     killRequested: boolean;
     /** Throttle for output-driven repaints (see write). */
     lastEmitAt: number;
+    /** The repaint owed for output that arrived inside the throttle window. */
+    emitTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Holds a character split across chunks, so the preview never shows half of one. */
+    decoder: StringDecoder;
 }
 
 interface SessionShells {
@@ -169,20 +187,30 @@ function toInfo(rec: ShellRecord): ShellInfo {
         noticePending: _n,
         killRequested: _k,
         lastEmitAt: _e,
+        emitTimer: _t,
+        decoder: _d,
         ...info
     } = rec;
     return { ...info, preview: [...rec.preview] };
 }
 
+/** A cut chunk starts mid-line, maybe mid-escape: the first whole line is where it can be trusted. */
+function fromFirstWholeLine(text: string): string {
+    const nl = text.indexOf("\n");
+    return nl < 0 ? text : text.slice(nl + 1);
+}
+
 function pushPreview(rec: ShellRecord, chunk: string): void {
-    const text = sanitizeBinaryOutput(chunk);
+    const cut = chunk.length > PREVIEW_TAIL_CHARS;
+    const text = sanitizeBinaryOutput(cut ? fromFirstWholeLine(chunk.slice(-PREVIEW_TAIL_CHARS)) : chunk);
     if (!text) return;
     const lines = text.split("\n");
-    // The first piece continues whatever line was open; the rest are new.
-    const last = rec.preview.length > 0 ? (rec.preview.pop() ?? "") : "";
-    rec.preview.push(last + lines[0]);
-    for (const line of lines.slice(1)) rec.preview.push(line);
-    while (rec.preview.length > PREVIEW_LINES) rec.preview.shift();
+    // The first piece continues whatever line was open — unless the chunk was
+    // cut, when the lines before it are no longer the ones next to it.
+    if (cut) rec.preview = [];
+    const open = rec.preview.length > 0 ? (rec.preview.pop() ?? "") : "";
+    rec.preview.push(open + lines[0], ...lines.slice(1));
+    if (rec.preview.length > PREVIEW_LINES) rec.preview.splice(0, rec.preview.length - PREVIEW_LINES);
 }
 
 export interface StartShellOptions {
@@ -259,6 +287,8 @@ export function registerShell(opts: StartShellOptions): ShellInfo {
         noticePending: false,
         killRequested: false,
         lastEmitAt: 0,
+        emitTimer: undefined,
+        decoder: new StringDecoder("utf8"),
     };
     b.byId.set(id, rec);
 
@@ -272,12 +302,13 @@ export function registerShell(opts: StartShellOptions): ShellInfo {
         rec.exitCode = code;
         rec.endedAt = Date.now();
         rec.noticePending = true;
+        cancelPendingEmit(rec);
         emit(rec);
     };
-    opts.child.on("exit", (code, signal) => {
-        // A killed shell reports as killed even though the OS calls it a
-        // signal exit — the distinction is what the user did, not how.
-        settle(rec.status === "running" && signal && rec.killRequested ? "killed" : "exited", code);
+    opts.child.on("exit", (code) => {
+        // A stopped shell reports as killed even when it caught SIGTERM and
+        // exited cleanly — the distinction is what the user did, not how.
+        settle(rec.killRequested ? "killed" : "exited", code);
     });
     opts.child.on("error", (err) => {
         debugLog("shells", `${id} failed:`, err);
@@ -337,14 +368,34 @@ function appendToLog(rec: ShellRecord, data: Buffer): void {
     }
 }
 
+function cancelPendingEmit(rec: ShellRecord): void {
+    if (rec.emitTimer) clearTimeout(rec.emitTimer);
+    rec.emitTimer = undefined;
+}
+
+function emitNow(rec: ShellRecord): void {
+    cancelPendingEmit(rec);
+    rec.lastEmitAt = Date.now();
+    emit(rec);
+}
+
+/**
+ * Repaint at most once per window, and always once at its end: a burst's last
+ * line ("ready in 340ms", then silence) is the one the panel most needs, and a
+ * leading-edge-only throttle never showed it.
+ */
+function scheduleEmit(rec: ShellRecord): void {
+    const wait = rec.lastEmitAt + PREVIEW_EMIT_MS - Date.now();
+    if (wait <= 0) return emitNow(rec);
+    if (rec.emitTimer) return;
+    rec.emitTimer = setTimeout(() => emitNow(rec), wait);
+    rec.emitTimer.unref?.();
+}
+
 function write(rec: ShellRecord, data: Buffer): void {
-    pushPreview(rec, data.toString("utf-8"));
+    pushPreview(rec, rec.decoder.write(data));
     appendToLog(rec, data);
-    const now = Date.now();
-    if (now - rec.lastEmitAt >= PREVIEW_EMIT_MS) {
-        rec.lastEmitAt = now;
-        emit(rec);
-    }
+    scheduleEmit(rec);
 }
 
 export function listShells(sessionId: string | undefined): ShellInfo[] {
@@ -374,6 +425,59 @@ export interface ShellReadResult {
     filteredOut: number;
 }
 
+/** The log's bytes for one span of the shell's output, or empty when they cannot be read. */
+function readLogSpan(rec: ShellRecord, start: number, end: number): Buffer {
+    if (!rec.logPath || end <= start) return Buffer.alloc(0);
+    // `bytes` only counts what writeSync accepted, so the span is always
+    // really on disk — no flush to wait for, nothing to clamp against.
+    try {
+        const rfd = openSync(rec.logPath, "r");
+        try {
+            const buf = Buffer.alloc(end - start);
+            const read = readSync(rfd, buf, 0, end - start, start - rec.logStart);
+            return buf.subarray(0, read);
+        } finally {
+            closeSync(rfd);
+        }
+    } catch (err) {
+        debugLog("shells", `read failed for ${rec.id}:`, err as Error);
+        return Buffer.alloc(0);
+    }
+}
+
+/**
+ * How far a whole line may be from where a capped read lands. Further than
+ * this and the cut line is most of the read, so it is kept rather than lost.
+ */
+const LINE_ALIGN_BYTES = 4096;
+
+/**
+ * Where a capped read starts. The cap lands wherever it lands — mid-line, even
+ * mid-character — so start at the next whole line when one is near, and
+ * otherwise at least at the next whole UTF-8 character.
+ */
+function cappedReadStart(bytes: Buffer): number {
+    const nl = bytes.indexOf(0x0a);
+    if (nl >= 0 && nl < LINE_ALIGN_BYTES) return nl + 1;
+    let i = 0;
+    while (i < 3 && i < bytes.length && (bytes[i] & 0xc0) === 0x80) i++;
+    return i;
+}
+
+/** Keep the lines `filter` matches; an unparseable filter is ignored, not fatal. */
+function filterLines(text: string, filter: string | undefined): { text: string; filteredOut: number } {
+    if (!filter || !text) return { text, filteredOut: 0 };
+    let re: RegExp;
+    try {
+        re = new RegExp(filter);
+    } catch {
+        return { text, filteredOut: 0 };
+    }
+    const lines = text.split("\n");
+    const kept = lines.filter((l) => re.test(l));
+    return { text: kept.join("\n"), filteredOut: lines.length - kept.length };
+}
+
 /**
  * Read output since the cursor and advance it. Repeated calls return only what
  * is new — which is the whole point: polling a dev server should not re-read
@@ -388,56 +492,37 @@ export function readShell(
     if (!rec) return undefined;
 
     const end = rec.bytes;
-    let start = rec.cursor;
-    let skippedBytes = 0;
-    if (end - start > MAX_READ_BYTES) {
-        skippedBytes = end - start - MAX_READ_BYTES;
-        start = end - MAX_READ_BYTES;
+    const skipped = Math.max(0, end - rec.cursor - MAX_READ_BYTES);
+    let bytes = readLogSpan(rec, rec.cursor + skipped, end);
+    let skippedBytes = skipped;
+    if (skipped > 0) {
+        const from = cappedReadStart(bytes);
+        skippedBytes += from;
+        bytes = bytes.subarray(from);
     }
-
-    let text = "";
-    if (rec.logPath && end > start) {
-        // `bytes` only counts what writeSync accepted, so the span is always
-        // really on disk — no flush to wait for, nothing to clamp against.
-        try {
-            const rfd = openSync(rec.logPath, "r");
-            try {
-                const buf = Buffer.alloc(end - start);
-                const read = readSync(rfd, buf, 0, end - start, start - rec.logStart);
-                text = sanitizeBinaryOutput(buf.subarray(0, read).toString("utf-8"));
-            } finally {
-                closeSync(rfd);
-            }
-        } catch (err) {
-            debugLog("shells", `read failed for ${id}:`, err as Error);
-        }
-    }
-
-    let filteredOut = 0;
-    if (opts.filter && text) {
-        let re: RegExp | undefined;
-        try {
-            re = new RegExp(opts.filter);
-        } catch {
-            re = undefined; // an unparseable filter is ignored, not fatal
-        }
-        if (re) {
-            const lines = text.split("\n");
-            const kept = lines.filter((l) => re.test(l));
-            filteredOut = lines.length - kept.length;
-            text = kept.join("\n");
-        }
-    }
+    const { text, filteredOut } = filterLines(sanitizeBinaryOutput(bytes.toString("utf-8")), opts.filter);
 
     if (opts.advance !== false) rec.cursor = end;
     return { info: toInfo(rec), text, skippedBytes, filteredOut };
 }
 
-export function killShell(sessionId: string | undefined, id: string): ShellInfo | undefined {
+/**
+ * Stop a shell and whatever it left behind. By default the tree gets SIGTERM
+ * and a grace period to clean up; `force` kills it outright, for the way out
+ * of loop, which cannot wait.
+ */
+export function killShell(
+    sessionId: string | undefined,
+    id: string,
+    opts: { force?: boolean } = {},
+): ShellInfo | undefined {
     const rec = bucket(sessionId).byId.get(id);
     if (!rec) return undefined;
     // An exited shell can still have left processes behind: the tree goes either way.
-    if (rec.outputOpen && rec.pid) killProcessTree(rec.pid);
+    if (rec.outputOpen && rec.pid) {
+        if (opts.force) killProcessTree(rec.pid);
+        else stopProcessTree(rec.pid);
+    }
     if (rec.status === "running") {
         rec.killRequested = true;
         // The exit handler settles status; if the child is already gone and no
@@ -470,12 +555,12 @@ export function takeShellNotices(sessionId: string | undefined): ShellInfo[] {
 }
 
 /** Kill every shell in one session, and what any of them left behind. Returns how many were running. */
-export function killSessionShells(sessionId: string | undefined): number {
+export function killSessionShells(sessionId: string | undefined, opts: { force?: boolean } = {}): number {
     const b = bucket(sessionId);
     let killed = 0;
     for (const rec of b.byId.values()) {
         if (rec.status === "running") killed++;
-        if (rec.status === "running" || rec.outputOpen) killShell(sessionId, rec.id);
+        if (rec.status === "running" || rec.outputOpen) killShell(sessionId, rec.id, opts);
     }
     return killed;
 }
@@ -502,7 +587,9 @@ export function adoptSharedShells(sessionId: string): void {
 /** Kill everything, everywhere — the process is going away. */
 export function killAllShells(): number {
     let killed = 0;
-    for (const key of sessions.keys()) killed += killSessionShells(key === SHARED ? undefined : key);
+    for (const key of sessions.keys()) {
+        killed += killSessionShells(key === SHARED ? undefined : key, { force: true });
+    }
     return killed;
 }
 

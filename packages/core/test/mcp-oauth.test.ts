@@ -1,17 +1,34 @@
 import { describe, expect, test } from "bun:test";
 import { clearMcpAuth, isOAuthServer, McpOAuthProvider, oauthClientOptions } from "../src/mcp/oauth";
 import type { HttpServerConfig } from "../src/mcp/config";
+import { useTempMcpAuth } from "./helpers/temp-mcp-auth";
+
+useTempMcpAuth();
 
 const REDIRECT = "http://127.0.0.1:8976/callback";
 
 describe("MCP OAuth: pre-registered client support", () => {
     test("a configured clientId is handed to the SDK, skipping dynamic registration", () => {
-        const p = new McpOAuthProvider("test-figma", REDIRECT, undefined, {
-            clientId: "abc123",
-            clientSecret: "shh",
-            scopes: ["mcp:connect"],
-        });
-        expect(p.clientInformation()).toEqual({ client_id: "abc123", client_secret: "shh" });
+        const server = `test-figma-${Date.now()}`;
+        try {
+            const p = new McpOAuthProvider(server, REDIRECT, undefined, {
+                clientId: "abc123",
+                clientSecret: "shh",
+                scopes: ["mcp:connect"],
+            });
+            // The secret waits until a login has pinned its authorization server:
+            // the SDK refuses a secret bound to none, and it must only ever reach
+            // the server the user signed in with.
+            expect(p.clientInformation()).toEqual({ client_id: "abc123" });
+            p.saveAuthorizationServerInformation({
+                issuer: "https://auth.example.com",
+                authorizationServerUrl: "https://auth.example.com",
+                tokenEndpoint: "https://auth.example.com/token",
+            });
+            expect(p.clientInformation()).toEqual({ client_id: "abc123", client_secret: "shh" });
+        } finally {
+            clearMcpAuth(server);
+        }
     });
 
     test("a confidential client (secret) negotiates client_secret_post + requested scope", () => {

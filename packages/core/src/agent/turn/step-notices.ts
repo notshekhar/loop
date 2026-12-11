@@ -1,8 +1,8 @@
 /**
  * What rides into each step's request besides the conversation: the caching
- * tail-move, team mail, background-shell exits and the todo nudge.
+ * tail-move, team mail, background-shell exits, thread updates and the todo nudge.
  *
- * One-step notices (a shell exit, a todo nudge) go on the end of ONE request
+ * One-step notices (a shell exit, a thread finishing, a todo nudge) go on the end of ONE request
  * and are never saved. What prepareStep returns is the next step's starting
  * list (AI SDK v7), so each is taken back out on the step after — otherwise it
  * would sit in every later step of the turn while a rebuilt attempt or the
@@ -25,6 +25,7 @@ import {
     TODO_TOOL_NAME,
 } from "../../tools";
 import { SEND_MESSAGE_TOOL, teamOf } from "../../teams";
+import { formatThreadNotices, takeThreadNotices, THREADS_TOOL_NAME } from "../../threads";
 import { debugLog } from "../../debug";
 import type { Session } from "../../sessions";
 import type { TurnEmitter } from "../events";
@@ -56,10 +57,12 @@ export function createPrepareStep(sources: StepNoticeSources): PrepareStep | und
     // told when it exits" is a promise the tool cannot keep, and the model
     // falls back to sleeping and polling.
     const announcesShells = SHELLS_TOOL_NAME in toolsForTurn;
+    // Same promise for threads: "you are told when it has answered".
+    const announcesThreads = THREADS_TOOL_NAME in toolsForTurn;
     // The team tools are a turn's only way into a team, and a member is in
     // one already. Checked every step, not once: a lead's team can start mid-turn.
     const mayGetTeamMail = SEND_MESSAGE_TOOL in toolsForTurn || teamOf(session.id) !== null;
-    if (!todoNudger && !announcesShells && !basePrepareStep && !mayGetTeamMail) return undefined;
+    if (!todoNudger && !announcesShells && !announcesThreads && !basePrepareStep && !mayGetTeamMail) return undefined;
 
     return (input) => {
         const carried = notices.removeFrom(input.messages);
@@ -67,6 +70,7 @@ export function createPrepareStep(sources: StepNoticeSources): PrepareStep | und
         const withMail = mail ? [...carried, mail] : carried;
         let messages = basePrepareStep ? basePrepareStep({ messages: withMail }).messages : withMail;
         if (announcesShells) messages = notices.append(messages, shellExitNotice(session.id));
+        if (announcesThreads) messages = notices.append(messages, threadNotice(session.id));
         if (todoNudger) messages = notices.append(messages, todoNudge(todoNudger, input, session.id));
         return { messages };
     };
@@ -92,6 +96,13 @@ function shellExitNotice(sessionId: string): string | null {
     const notice = formatShellNotices(takeShellNotices(sessionId));
     if (notice) debugLog("shells", `exit notice injected (session ${sessionId})`);
     return notice || null;
+}
+
+/** Threads this one messaged that finished between steps, reported once. */
+function threadNotice(sessionId: string): string | null {
+    const notice = formatThreadNotices(takeThreadNotices(sessionId));
+    if (notice) debugLog("threads", `thread notice injected (session ${sessionId})`);
+    return notice;
 }
 
 /** A system-reminder when the checklist has gone unmaintained for many tool calls. */

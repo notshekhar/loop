@@ -69,6 +69,15 @@ export function formatToolArgs(
       const first = (code.split("\n").find((l) => l.trim() && !l.trim().startsWith("//")) ?? "").trim();
       return first.length > 80 ? `${first.slice(0, 77)}…` : first;
     }
+    case "threads": {
+      // Threads are addressed by id; the browser has no title lookup, so the
+      // row names the action and what was said.
+      const action = typeof a.action === "string" ? a.action : "";
+      if (action === "list") return typeof a.query === "string" && a.query ? `search ${clampToRow(a.query)}` : "list";
+      if (action === "start") return `start "${typeof a.title === "string" ? a.title : ""}"`;
+      const text = typeof a.message === "string" ? ` · ${clampToRow(a.message)}` : "";
+      return `${action} ${typeof a.id === "string" ? a.id : ""}${text}`.trim();
+    }
     case "plan": {
       // The plan body renders as markdown below the title — the summary is its
       // first heading, never the raw JSON blob.

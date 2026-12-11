@@ -100,6 +100,12 @@ export interface AppSettings {
      * the team tools are never offered and nothing team-shaped is created.
      */
     threadTeams?: boolean;
+    /**
+     * The `threads` tool (default ON): the agent finds, starts and messages
+     * other threads and is told when they finish, with or without a team.
+     * Only offered where background turns can run (TUI, desktop, serve).
+     */
+    threadTools?: boolean;
     /** Most threads one team may hold (lead not counted). Default 5, max 20. */
     threadTeamsMaxThreads?: number;
     /** Stop a team once everything billed to it reaches this many USD. Unset = no limit. */

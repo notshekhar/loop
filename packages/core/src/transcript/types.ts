@@ -138,7 +138,8 @@ export interface TeamPart {
     readonly type: "data-team";
     data: {
         kind: "spawn" | "mail";
-        teamId: string;
+        /** Absent for mail between threads outside any team. */
+        teamId?: string;
         /** spawn: the lead that started this thread. */
         from?: TeamPeerRef;
         /** spawn: this thread's title. */

@@ -54,6 +54,12 @@ const WEB_SETTINGS: ReadonlyArray<{ key: keyof AppSettings; label: string; descr
         def: false,
     },
     {
+        key: "threadTools",
+        label: "threads tool",
+        description: "the agent finds, starts and messages other threads, and hears when they finish",
+        def: true,
+    },
+    {
         key: "ui",
         label: "custom UI",
         description: "the agent draws charts, tables, dashboards and forms right in the chat",

@@ -14,6 +14,7 @@ import type {
     ProviderId,
     XaiOAuthCredentials,
 } from "../types";
+import { isDeadRefreshError, isRefreshKnownDead, markRefreshDead } from "./dead-refresh";
 
 export { XaiOAuthError, XaiErrorCode } from "./errors";
 export { normalizeCustomAuth, describeCustomAuth, resolveCustomCredential, clearHelperCache } from "./custom-auth";
@@ -174,6 +175,8 @@ export async function resolveOAuthCreds(provider: ProviderId): Promise<GenericOA
     const impl = getOAuthProvider(provider);
     if (!impl) return null;
     if (Date.now() < entry.creds.expires) return entry.creds;
+    // Already turned down: only a new sign-in helps, so don't ask again.
+    if (isRefreshKnownDead(provider, entry.creds.refresh)) return null;
     return singleFlight(`oauth:${provider}`, () =>
         withAuthLock(async () => {
             // Another process may already have refreshed — and with rotating
@@ -189,7 +192,8 @@ export async function resolveOAuthCreds(provider: ProviderId): Promise<GenericOA
                     providers[provider] = { mode: "oauth", provider, creds };
                 });
                 return creds;
-            } catch {
+            } catch (err) {
+                if (isDeadRefreshError(err)) markRefreshDead(provider, latest.creds.refresh);
                 return null;
             }
         }),

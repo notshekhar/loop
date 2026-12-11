@@ -11,7 +11,8 @@ import { formatDuration, killShell, listShells, readShell, type ShellInfo } from
 
 export const SHELLS_TOOL_NAME = "shells";
 
-function statusText(s: ShellInfo): string {
+/** A shell's state in words — the same for the model and for `/shells`. */
+export function shellStatusText(s: ShellInfo): string {
     if (s.status === "running") return `running ${formatDuration(Date.now() - s.startedAt)}`;
     if (s.status === "killed") return "killed";
     if (s.status === "failed") return "failed to start";
@@ -21,7 +22,7 @@ function statusText(s: ShellInfo): string {
 function line(s: ShellInfo): string {
     const unread = s.bytes - s.cursor;
     const tail = unread > 0 && s.status !== "running" ? ` · ${unread}B unread` : "";
-    return `${s.id}  ${statusText(s)}  ${s.command.split("\n")[0].slice(0, 70)}${tail}`;
+    return `${s.id}  ${shellStatusText(s)}  ${s.command.split("\n")[0].slice(0, 70)}${tail}`;
 }
 
 export interface ShellsToolContext {
@@ -66,7 +67,7 @@ export function createShellsTool(ctx: ShellsToolContext) {
             const notes: string[] = [];
             if (skippedBytes > 0) notes.push(`${skippedBytes}B of older output skipped — full log: ${info.logPath}`);
             if (filteredOut > 0) notes.push(`${filteredOut} lines hidden by filter`);
-            const status = `[${info.id} ${statusText(info)}]`;
+            const status = `[${info.id} ${shellStatusText(info)}]`;
 
             if (!text.trim()) {
                 const why = filteredOut > 0 ? "no matching output" : "no new output";

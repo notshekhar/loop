@@ -45,17 +45,27 @@ export function oauthClientOptions(cfg: HttpServerConfig): OAuthClientOptions {
 // names are user-chosen and may contain dots, which Configstore treats as
 // nested paths — get/set must stay symmetric with existing files.
 let _mcpAuthStore: Configstore | null = null;
+let authPathForTests: string | null = null;
 function mcpAuthStore(): Configstore {
     if (_mcpAuthStore === null) {
         _mcpAuthStore = new Configstore(
             `${PRODUCT_NAME}-agent-mcp-auth`,
             {},
             {
-                configPath: join(getConfigDir(), "mcp-auth.json"),
+                configPath: authPathForTests ?? join(getConfigDir(), "mcp-auth.json"),
             },
         );
     }
     return _mcpAuthStore;
+}
+
+/**
+ * Tests only: keep stored logins out of the real home. Setting HOME does not
+ * do it — Bun's homedir() ignores changes to it at runtime.
+ */
+export function setMcpAuthPathForTests(path: string | null): void {
+    authPathForTests = path;
+    _mcpAuthStore = null;
 }
 
 /** Everything we persist for one server's OAuth session. */
@@ -170,8 +180,17 @@ export class McpOAuthProvider implements OAuthClientProvider {
         // A user-supplied client_id short-circuits dynamic registration: hand it
         // straight to the SDK (with the secret for confidential clients). Falls
         // back to whatever a prior registration stored.
+        //
+        // The secret is held back until a login has pinned its authorization
+        // server (saved just before the browser opens). The SDK refuses a
+        // secret not bound to one, so a confidential client could never start
+        // a first login; the first pass only builds the authorization URL and
+        // needs no secret, and from then on the secret only ever goes to the
+        // server the user actually signed in with.
         if (this.opts.clientId) {
-            return { client_id: this.opts.clientId, client_secret: this.opts.clientSecret };
+            const pinned = read(this.server).authorizationServer !== undefined;
+            const secret = pinned ? this.opts.clientSecret : undefined;
+            return { client_id: this.opts.clientId, ...(secret ? { client_secret: secret } : {}) };
         }
         return read(this.server).clientInformation;
     }

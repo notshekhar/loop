@@ -153,6 +153,18 @@ export function formatToolArgs(toolName: string, args: Record<string, unknown>, 
             const message = typeof a.message === "string" ? a.message.replace(/\s+/g, " ").trim() : "";
             return [who ? `→ ${who}` : "", clamp(message)].filter(Boolean).join(" · ");
         }
+        case "threads": {
+            const action = typeof a.action === "string" ? a.action : "";
+            const id = typeof a.id === "string" ? a.id : "";
+            const text = typeof a.message === "string" ? a.message.replace(/\s+/g, " ").trim() : "";
+            if (action === "list") return typeof a.query === "string" && a.query ? `search ${clamp(a.query)}` : "list";
+            if (action === "start")
+                return [`start "${typeof a.title === "string" ? a.title : ""}"`, clamp(text)]
+                    .filter(Boolean)
+                    .join(" · ");
+            if (action === "send") return [`→ ${id ? threadName(id) : ""}`, clamp(text)].filter(Boolean).join(" · ");
+            return [action, id ? threadName(id) : ""].filter(Boolean).join(" ");
+        }
         case "team_board": {
             const action = typeof a.action === "string" ? a.action : "";
             const key = typeof a.key === "string" ? a.key : "";

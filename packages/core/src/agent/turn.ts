@@ -12,6 +12,7 @@ import { getExtensionHost } from "../extensions";
 import type { TurnContext } from "../extensions/api";
 import type { ModelInfo } from "../types";
 import { markTurnActive, moveMember, settleTeamTurn, teamOf } from "../teams";
+import { settleThreadTurn } from "../threads";
 import type { ThinkingLevel } from "./thinking";
 import { estimateOverheadTokens } from "./model-messages";
 import { buildAgentCallConfig, createStepBilling } from "./model-call";
@@ -79,6 +80,14 @@ export async function runTurn(opts: RunTurnOptions): Promise<void> {
         if (now) {
             settleTeamTurn(now, {
                 startedAt,
+                aborted: opts.abortSignal?.aborted === true,
+                failure,
+                ...(opts.team ? { team: opts.team } : {}),
+            });
+        }
+        // A thread that messaged this one hears that its message was answered.
+        if (outermost) {
+            settleThreadTurn(id, {
                 aborted: opts.abortSignal?.aborted === true,
                 failure,
                 ...(opts.team ? { team: opts.team } : {}),
@@ -255,7 +264,8 @@ async function streamTurn(
     buildMessages: () => ModelMessage[],
 ): Promise<TurnStreamState> {
     const { session, modelId, cwd, abortSignal, tracker, emitter } = opts;
-    const ledgerSource = opts.team ? "team" : "turn";
+    // Mail between threads outside a team is the thread's own turn, not team spend.
+    const ledgerSource = opts.team?.teamId ? "team" : "turn";
     const billing = createStepBilling(tracker, modelId, { cwd, sessionPub: session.info.id, source: ledgerSource });
     const persister = new StepPersister(session, modelId, billing);
     const midTurn = new MidTurnCompaction(

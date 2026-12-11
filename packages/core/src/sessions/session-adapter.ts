@@ -217,5 +217,7 @@ export function adaptSessionEntry(raw: unknown): Entry | null {
 /** A saved `team` field worth keeping: the shape teams/runtime.ts TeamTurnMeta writes. */
 function isTeamMeta(value: unknown): value is TeamTurnMeta {
     const v = value as { kind?: unknown; teamId?: unknown } | null;
-    return !!v && typeof v === "object" && (v.kind === "spawn" || v.kind === "mail") && typeof v.teamId === "string";
+    if (!v || typeof v !== "object" || (v.kind !== "spawn" && v.kind !== "mail")) return false;
+    // No teamId: mail between threads outside any team (the threads tool).
+    return v.teamId === undefined || typeof v.teamId === "string";
 }

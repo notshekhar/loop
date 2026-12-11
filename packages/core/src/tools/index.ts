@@ -103,7 +103,9 @@ export {
     type ShellInfo,
     type ShellStatus,
 } from "./utils/shell-registry";
-export { formatShellNotices, SHELLS_TOOL_NAME } from "./shells";
+export { formatShellNotices, shellStatusText, SHELLS_TOOL_NAME } from "./shells";
+// Spawning a shell the USER started (/shells run) the way bash spawns one.
+export { spawnBash } from "./bash";
 // Process cleanup on the way out. killTrackedDetachedChildren has existed
 // since detached spawning did and was never called from anywhere — a bash
 // child could outlive the loop that spawned it. Background shells make wiring

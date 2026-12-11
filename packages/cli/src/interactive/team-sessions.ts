@@ -21,6 +21,7 @@ import {
     teamOf,
     teamSnapshot,
     wakeTeamInbox,
+    wakeThreadWatcher,
     type MemberState,
     type TeamSnapshotMember,
     type TeamTurnMeta,
@@ -124,7 +125,7 @@ export function createTeamSessions(host: TeamSessionsHost): TeamSessions {
 
     const run = (slot: SessionSlot, sessionId: string, turn: QueuedTeamTurn): void => {
         // Queued behind a busy thread, a turn can outlive its team's stop.
-        if (!mayRunTeamTurn(sessionId)) {
+        if (!mayRunTeamTurn(sessionId, turn.team)) {
             dropTeamTurn(turn.team);
             return;
         }
@@ -140,6 +141,7 @@ export function createTeamSessions(host: TeamSessionsHost): TeamSessions {
                 // still counted as in flight, so it skipped it.
                 drainPending();
                 wakeTeamInbox(sessionId);
+                wakeThreadWatcher(sessionId);
             });
     };
 
