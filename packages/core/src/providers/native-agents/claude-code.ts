@@ -5,7 +5,7 @@ import type {
     LanguageModelV4StreamPart,
     LanguageModelV4StreamResult,
 } from "@ai-sdk/provider";
-import type { Options as ClaudeOptions, SDKMessage, SDKUserMessage, SpawnedProcess, EffortLevel } from "@anthropic-ai/claude-agent-sdk";
+import type { Options as ClaudeOptions, Query, SDKMessage, SDKUserMessage, SpawnedProcess, EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { homedir } from "node:os";
 import { ensureOwnProcessSweep } from "../../tools/utils/own-processes";
@@ -106,12 +106,20 @@ const FALLBACK_MODELS: ClaudeCodeModel[] = [
 ];
 
 async function listModelsViaSdk(binary: string): Promise<ClaudeCodeModel[]> {
+    return withClaudeControl(binary, async (q) => {
+        const init = (await q.initializationResult()) as { models?: ClaudeCodeModel[] };
+        return (init.models ?? []).filter((m) => m.value !== "default");
+    });
+}
+
+/** Ask the CLI something over its control channel. No prompt is sent, so it costs nothing. */
+export async function withClaudeControl<T>(binary: string, ask: (q: Query) => Promise<T>): Promise<T> {
     const { query } = await import("@anthropic-ai/claude-agent-sdk");
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), PROBE_TIMEOUT_MS);
     try {
         const q = query({
-            // Never yields: only the initialization handshake is wanted.
+            // Never yields: only the control channel is wanted.
             prompt: (async function* (): AsyncGenerator<SDKUserMessage> {
                 await new Promise<void>((resolve) => ac.signal.addEventListener("abort", () => resolve()));
             })(),
@@ -123,8 +131,7 @@ async function listModelsViaSdk(binary: string): Promise<ClaudeCodeModel[]> {
                 env: { ...process.env, HOME: homedir() },
             },
         });
-        const init = (await q.initializationResult()) as { models?: ClaudeCodeModel[] };
-        return (init.models ?? []).filter((m) => m.value !== "default");
+        return await ask(q);
     } finally {
         clearTimeout(timer);
         ac.abort();
@@ -315,6 +322,7 @@ function turnOptions(ctx: NativeAgentTurnContext, plan: PromptPlan, system: stri
         systemPrompt: { type: "preset", preset: "claude_code", ...(system ? { append: system } : {}) },
         ...claudeMcpOptions(nativeMcpServers(ctx.cwd)),
         ...(plan.resumeId ? { resume: plan.resumeId } : {}),
+        ...(plan.fork ? { forkSession: true } : {}),
     };
 }
 

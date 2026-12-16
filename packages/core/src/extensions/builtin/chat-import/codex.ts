@@ -10,7 +10,7 @@
  */
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { readJsonl, readJsonlHead } from "./files";
+import { memoByFile, readJsonl, readJsonlHead } from "./files";
 import { type ChatSource, type ChatSummary, type ImportedChat, matchId, type SourceRoots, titleFrom } from "./source";
 import { outputText, parseJsonish, translateToolCall } from "./tool-calls";
 import { parseTimestamp, TranscriptBuilder } from "./transcript";
@@ -56,6 +56,7 @@ export function codexSource(roots: SourceRoots): ChatSource {
             inFolder(cwd)
                 .flatMap(summarize)
                 .sort((a, b) => b.updatedAt - a.updatedAt),
+        listAll: () => files().flatMap(summarize),
         load(id, cwd) {
             const file = matchId(inFolder(cwd), id) ?? matchId(files(), id);
             return file ? readChat(file) : undefined;
@@ -76,17 +77,19 @@ function rolloutFiles(dir: string): string[] {
 }
 
 /** A rollout's id and folder, from its `session_meta`; nothing for a file without one. */
-function describe(path: string): CodexFile[] {
+const describe = memoByFile((path: string): CodexFile[] => {
     const meta = (readJsonlHead(path, 64 * 1024) as CodexRecord[]).find((r) => r.type === "session_meta")?.payload;
     if (!meta?.id || !meta.cwd) return [];
     return [{ id: meta.id, path, cwd: meta.cwd }];
-}
+});
 
 function summarize(file: CodexFile): ChatSummary[] {
-    const prompt = (readJsonlHead(file.path) as CodexRecord[]).map(promptOf).find(Boolean);
+    const prompt = firstPrompt(file.path);
     if (!prompt) return [];
-    return [{ id: file.id, title: titleFrom(prompt), updatedAt: statSync(file.path).mtimeMs }];
+    return [{ id: file.id, title: titleFrom(prompt), updatedAt: statSync(file.path).mtimeMs, cwd: file.cwd }];
 }
+
+const firstPrompt = memoByFile((path) => (readJsonlHead(path) as CodexRecord[]).map(promptOf).find(Boolean));
 
 function promptOf(record: CodexRecord): string {
     const item = record.payload;
@@ -109,6 +112,7 @@ function readChat(file: CodexFile): ImportedChat {
         id: file.id,
         title: titleFrom(records.map(promptOf).find(Boolean)),
         entries: builder.build(),
+        cwd: file.cwd,
         calls: codexCalls(records),
     };
 }

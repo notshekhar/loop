@@ -173,7 +173,7 @@ export function codexThreadParams(input: {
 
 // ---- the model ---------------------------------------------------------------
 
-const CLIENT_INFO = { name: "loop", title: "loop", version: "1" };
+export const CLIENT_INFO = { name: "loop", title: "loop", version: "1" };
 /** After an interrupt, how long Codex gets to close the turn before loop stops waiting. */
 const INTERRUPT_GRACE_MS = 3_000;
 
@@ -254,7 +254,7 @@ export class CodexLanguageModel implements LanguageModelV4 {
             return started.thread.id;
         }
         try {
-            const resumed = await rpc.request<{ thread: { id: string } }>("thread/resume", {
+            const resumed = await rpc.request<{ thread: { id: string } }>(plan.fork ? "thread/fork" : "thread/resume", {
                 ...params,
                 threadId: plan.resumeId,
                 excludeTurns: true,

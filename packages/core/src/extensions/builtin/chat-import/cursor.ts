@@ -15,6 +15,7 @@ export function cursorSource(roots: SourceRoots): ChatSource {
         // Cursor records no model: its calls are estimated and priced at loop's current one.
         pricing: { agent: "cursor-agent" },
         list: (cwd) => parts.flatMap((p) => p.list(cwd)).sort((a, b) => b.updatedAt - a.updatedAt),
+        listAll: (folders) => parts.flatMap((p) => p.listAll(folders)),
         load(id, cwd) {
             for (const part of parts) {
                 const chat = part.load(id, cwd);

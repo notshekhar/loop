@@ -1,8 +1,10 @@
-import { buildSessionTreeView, extractMessageText, stripSessionHookContext } from "../../sessions";
+import { buildBranchMap, buildSessionTreeView, extractMessageText, stripSessionHookContext } from "../../sessions";
 import { requireIdle, transcriptOf } from "./active-session";
 import type { HandlerTable, RpcHost } from "./rpc-host";
 
-type TreeHost = Pick<RpcHost, "contexts">;
+const FORK_SUFFIX = " (fork)";
+
+type TreeHost = Pick<RpcHost, "contexts" | "announce">;
 
 /** A session as a tree: seeing its branches, moving between them, copying one off. */
 export function sessionTreeHandlers(host: TreeHost): HandlerTable {
@@ -16,6 +18,8 @@ export function sessionTreeHandlers(host: TreeHost): HandlerTable {
             const ctx = await host.contexts.ensureCtx(String(params.sessionId));
             return buildSessionTreeView(ctx.session);
         },
+        "session.branches": async (params) =>
+            buildBranchMap((await host.contexts.ensureCtx(String(params.sessionId))).session),
         "session.branch": (params) => branchSession(host, params),
         "session.fork": (params) => forkSession(host, params),
     };
@@ -47,6 +51,8 @@ function branchSession(host: TreeHost, params: Record<string, unknown>) {
     // path, so a branch that ran on another model changes it.
     ctx.modelId = ctx.session.lastModel();
     ctx.transcript = transcriptOf(ctx.session, false);
+    // Every message after the branch point may be different now: whoever shows this session reads it again.
+    host.announce({ sessionId: id, change: "updated" });
     return { ok: true, leafId: ctx.session.getLeafId(), model: ctx.modelId };
 }
 
@@ -74,7 +80,7 @@ async function forkSession(host: TreeHost, params: Record<string, unknown>) {
     }
     // Forking at the very first message has nothing to copy, so it
     // is a brand-new empty session in the same folder — the TUI
-    // makes the same call.
+    // makes the same call. It still records where it came from.
     const manager = host.contexts.manager;
     const forked = targetLeafId
         ? manager.forkAtEntry(ctx.session, targetLeafId)
@@ -82,7 +88,12 @@ async function forkSession(host: TreeHost, params: Record<string, unknown>) {
               cwd: ctx.session.info.cwd,
               provider: ctx.session.info.provider,
               model: ctx.session.lastModel(),
+              parentSession: ctx.session.path,
           });
+    const title = ctx.session.getName();
+    // The copy carries the original's title; two alike in a list cannot be told apart.
+    if (targetLeafId && title) await forked.setName(title.endsWith(FORK_SUFFIX) ? title : `${title}${FORK_SUFFIX}`);
+    host.announce({ sessionId: forked.info.id, change: "created" });
     return {
         sessionId: forked.info.id,
         cwd: forked.info.cwd,

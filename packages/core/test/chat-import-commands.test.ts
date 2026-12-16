@@ -116,7 +116,7 @@ describe("the extension's commands", () => {
     test("the preview carries the chat's real token counts, priced, and where it came from", async () => {
         const { commands } = activate(() => null);
         const [chat] = (await run(commands.get("claude-import")!, "dddd-4444")).previews;
-        expect(chat.origin).toEqual({ source: "claude-code", chatId: "dddd-4444" });
+        expect(chat.origin).toMatchObject({ source: "claude-code", chatId: "dddd-4444", agent: "claude-code" });
         expect(chat.cost).toMatchObject({
             inputTokens: 1010,
             outputTokens: 50,
@@ -136,7 +136,7 @@ describe("the extension's commands", () => {
         );
         const { previews } = await run(commands.get("import")!, "");
         expect(pickers).toEqual(["Chats in this folder"]);
-        expect(previews.map((p) => p.origin)).toEqual([{ source: "claude-code", chatId: "dddd-4444" }]);
+        expect(previews.map((p) => [p.origin.source, p.origin.chatId])).toEqual([["claude-code", "dddd-4444"]]);
     });
 
     test("a chat imported before is marked in the picker and previews as already imported", async () => {

@@ -267,6 +267,8 @@ export type OrchestrationMessageRole = typeof OrchestrationMessageRole.Type;
 
 export const OrchestrationMessage = Schema.Struct({
   id: MessageId,
+  /** On a user message: loop's id for it, which `id` is not while the client still shows its own copy. */
+  promptEntryId: Schema.optional(Schema.String),
   role: OrchestrationMessageRole,
   text: Schema.String,
   attachments: Schema.optional(Schema.Array(ChatAttachment)),

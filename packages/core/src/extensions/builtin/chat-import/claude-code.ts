@@ -12,7 +12,7 @@
  */
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { readJsonl, readJsonlHead } from "./files";
+import { memoByFile, readJsonl, readJsonlHead } from "./files";
 import { type ChatSource, type ChatSummary, type ImportedChat, matchId, type SourceRoots, titleFrom } from "./source";
 import { outputText, translateToolCall } from "./tool-calls";
 import { parseTimestamp, TranscriptBuilder } from "./transcript";
@@ -40,6 +40,7 @@ interface ClaudeRecord {
     isMeta?: boolean;
     isCompactSummary?: boolean;
     timestamp?: string;
+    cwd?: string;
     aiTitle?: string;
     message?: { role?: string; content?: string | ClaudeBlock[] };
 }
@@ -57,11 +58,19 @@ export function claudeCodeSource(roots: SourceRoots): ChatSource {
         label: "Claude Code",
         pricing: { agent: "claude-code", vendor: "anthropic" },
         list: (cwd) => listIn(dirOf(cwd)),
+        listAll: () => projectFolders(projects).flatMap(listIn),
         load(id, cwd) {
             const path = findChat(dirOf(cwd), id) ?? findAnywhere(projects, id);
             return path ? readChat(path) : undefined;
         },
     };
+}
+
+function projectFolders(projects: string): string[] {
+    if (!existsSync(projects)) return [];
+    return readdirSync(projects, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(projects, entry.name));
 }
 
 function chatFiles(dir: string): string[] {
@@ -81,12 +90,28 @@ function listIn(dir: string): ChatSummary[] {
 }
 
 /** A picker row from the head of the file; undefined for a file with no prompt in it (a bare /clear). */
-function summarize(path: string): ChatSummary | undefined {
+const summarize = memoByFile((path: string): ChatSummary | undefined => {
     const records = readJsonlHead(path) as ClaudeRecord[];
     const prompt = records.map(promptOf).find(Boolean);
     if (!prompt) return undefined;
     const title = records.findLast((r) => r.type === "ai-title" && r.aiTitle)?.aiTitle;
-    return { id: basename(path, ".jsonl"), title: titleFrom(title ?? prompt), updatedAt: statSync(path).mtimeMs };
+    return {
+        id: basename(path, ".jsonl"),
+        title: titleFrom(title ?? prompt),
+        updatedAt: statSync(path).mtimeMs,
+        cwd: folderOf(path, records),
+    };
+});
+
+/**
+ * The folder a chat belongs to. Records name the directory Claude was in at
+ * the time, which a `cd` moves; the one the file is filed under is the one
+ * `--resume` looks in.
+ */
+function folderOf(path: string, records: readonly ClaudeRecord[]): string | undefined {
+    const filedUnder = basename(dirname(path));
+    const named = records.flatMap((r) => (r.cwd ? [r.cwd] : []));
+    return named.find((cwd) => claudeProjectFolder(cwd) === filedUnder) ?? named[0];
 }
 
 function findChat(dir: string, id: string): string | undefined {
@@ -95,9 +120,8 @@ function findChat(dir: string, id: string): string | undefined {
 }
 
 function findAnywhere(projects: string, id: string): string | undefined {
-    if (!existsSync(projects)) return undefined;
-    for (const folder of readdirSync(projects)) {
-        const path = join(projects, folder, `${id}.jsonl`);
+    for (const folder of projectFolders(projects)) {
+        const path = join(folder, `${id}.jsonl`);
         if (existsSync(path)) return path;
     }
     return undefined;
@@ -112,6 +136,7 @@ function readChat(path: string): ImportedChat {
         id: basename(path, ".jsonl"),
         title: titleFrom(title ?? records.map(promptOf).find(Boolean)),
         entries: builder.build(),
+        cwd: folderOf(path, records),
         calls: [...claudeCalls(records), ...subagentCalls(path)],
     };
 }

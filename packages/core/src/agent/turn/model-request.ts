@@ -51,6 +51,10 @@ export function turnProviderOptions(input: {
     if (isNativeAgentProvider(input.provider)) {
         const native: NativeAgentTurnContext = {
             loopSessionId: input.session.id,
+            promptIds: input.session
+                .getBranch()
+                .filter((entry) => entry.type === "message" && entry.role === "user")
+                .map((entry) => entry.id!),
             cwd: input.cwd,
             planMode: isPlanModeActive(input.session.id),
             approvals: getSetting("bashApprove") === true && getBashApprovalBridge() !== null,

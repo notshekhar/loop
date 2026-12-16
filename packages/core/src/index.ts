@@ -28,6 +28,7 @@ export {
 } from "./providers";
 export * from "./catalog";
 export * from "./sessions";
+export * from "./chat-library";
 export * from "./trace";
 export * from "./recipes";
 export * from "./tools";

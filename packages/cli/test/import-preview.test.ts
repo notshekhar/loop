@@ -49,7 +49,7 @@ const CHAT: ImportPreview = {
         },
         { type: "message", role: "assistant", content: [{ type: "text", text: "There are three." }], ts: 4 },
     ] as Entry[],
-    origin: { source: "claude-code", chatId: "chat-1" },
+    origin: { source: "claude-code", chatId: "chat-1", agent: "claude-code" },
     cost: {
         usd: 0.5,
         inputTokens: 1_200_000,

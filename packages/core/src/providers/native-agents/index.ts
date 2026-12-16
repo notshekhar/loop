@@ -43,6 +43,7 @@ export {
     type NativeAgentProviderId,
     type NativeAgentTurnContext,
 } from "./shared";
+export { readPlanLimits, type PlanLimits, type PlanLimitWindow } from "./plan-limits";
 export { setNativeProgressSink, type NativeProgressSink } from "./progress";
 export {
     CLAUDE_CODE_PROVIDER,

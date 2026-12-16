@@ -290,7 +290,7 @@ describe("rpc: session lifecycle", () => {
     test("session.tree shows every branch, and session.branch moves between them", async () => {
         // `session.history` returns only the current branch, so a client could
         // not see that a session HAS alternatives, let alone switch.
-        const { call, events } = harness();
+        const { call, events, sent } = harness();
         doStreamImpl = async () => textTurn("first answer");
         const created = await call("session.create", { cwd: CWD, provider: "anthropic", model: MODEL });
         const sessionId = created.result.sessionId as string;
@@ -312,6 +312,10 @@ describe("rpc: session lifecycle", () => {
         doStreamImpl = async () => textTurn("second answer");
         await call("session.send", { sessionId, input: "question two" });
         await until(() => events().filter((p) => p.sessionId === sessionId && p.part.type === "finish").length === 2);
+
+        // A client holds the transcript; a move of the leaf has to reach it.
+        const notices = sent.filter((m) => m.method === "session.status").map((m) => m.params);
+        expect(notices).toContainEqual(expect.objectContaining({ sessionId, change: "updated" }));
 
         const after = await call("session.tree", { sessionId });
         const userRows = after.result.rows.filter((row: { role?: string }) => row.role === "user");

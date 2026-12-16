@@ -1,4 +1,10 @@
-import { ChartNoAxesColumnIcon, GitPullRequestIcon, LayersIcon, SettingsIcon } from "lucide-react";
+import {
+  ChartNoAxesColumnIcon,
+  GitPullRequestIcon,
+  HistoryIcon,
+  LayersIcon,
+  SettingsIcon,
+} from "lucide-react";
 import { memo, useCallback } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 
@@ -132,7 +138,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   // One handler shape for both rows: closing the mobile drawer is part of
   // navigating away from it, not part of what each destination means.
   const navigateFromFooter = useCallback(
-    (to: "/usage" | "/artifacts" | "/pull-requests" | "/settings") => {
+    (to: "/usage" | "/artifacts" | "/pull-requests" | "/import" | "/settings") => {
       if (isMobile) {
         setOpenMobile(false);
       }
@@ -149,6 +155,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     () => navigateFromFooter("/pull-requests"),
     [navigateFromFooter],
   );
+  const handleImportClick = useCallback(() => navigateFromFooter("/import"), [navigateFromFooter]);
   const handleSettingsClick = useCallback(
     () => navigateFromFooter("/settings"),
     [navigateFromFooter],
@@ -188,6 +195,12 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
           >
             <GitPullRequestIcon />
             <span>Pull requests</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton isActive={pathname === "/import"} onClick={handleImportClick}>
+            <HistoryIcon />
+            <span>Import sessions</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
         <SidebarMenuItem>

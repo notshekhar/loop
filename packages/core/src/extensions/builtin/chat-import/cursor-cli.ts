@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { SqliteDatabase } from "../../../sessions/sqlite";
-import { withForeignSqlite } from "./files";
+import { memoByFile, withForeignSqlite } from "./files";
 import { type ChatSource, type ChatSummary, type ImportedChat, matchId, type SourceRoots, titleFrom } from "./source";
 import { outputText, translateToolCall } from "./tool-calls";
 import { TranscriptBuilder } from "./transcript";
@@ -54,7 +54,7 @@ export function cursorFolderHash(cwd: string): string {
 export function cursorCliSource(roots: SourceRoots): ChatSource {
     const chats = join(roots.home, ".cursor", "chats");
     const inFolder = (cwd: string) => chatDirs(join(chats, cursorFolderHash(cwd)));
-    const everywhere = () => (existsSync(chats) ? readdirSync(chats).flatMap((d) => chatDirs(join(chats, d))) : []);
+    const everywhere = () => folderHashes(chats).flatMap((hash) => chatDirs(join(chats, hash)));
     return {
         id: "cursor",
         label: "Cursor CLI",
@@ -64,11 +64,23 @@ export function cursorCliSource(roots: SourceRoots): ChatSource {
             inFolder(cwd)
                 .flatMap(summarize)
                 .sort((a, b) => b.updatedAt - a.updatedAt),
+        listAll(folders) {
+            const byHash = new Map(folders.map((cwd) => [cursorFolderHash(cwd), cwd]));
+            return folderHashes(chats).flatMap((hash) =>
+                chatDirs(join(chats, hash))
+                    .flatMap(summarize)
+                    .map((chat) => ({ ...chat, cwd: byHash.get(hash) })),
+            );
+        },
         load(id, cwd) {
             const dir = matchId(inFolder(cwd), id) ?? matchId(everywhere(), id);
             return dir ? withForeignSqlite(dir.store, (db) => readChat(db, dir.id)) : undefined;
         },
     };
+}
+
+function folderHashes(chats: string): string[] {
+    return existsSync(chats) ? readdirSync(chats) : [];
 }
 
 function chatDirs(folder: string): ChatDir[] {
@@ -85,19 +97,24 @@ function lastWrite(store: string): number {
 }
 
 function summarize(dir: ChatDir): ChatSummary[] {
-    try {
-        return withForeignSqlite(dir.store, (db) => {
-            const messages = conversation(db);
-            const prompt = messages.map(promptOf).find(Boolean);
-            if (!prompt) return [];
-            const title = readMeta(db)?.name;
-            return [{ id: dir.id, title: titleFrom(title || prompt), updatedAt: lastWrite(dir.store), origin: "CLI" }];
-        });
-    } catch {
-        // A store Cursor is halfway through creating is not a chat yet.
-        return [];
-    }
+    const title = titleOf(dir.store);
+    return title ? [{ id: dir.id, title, updatedAt: lastWrite(dir.store), origin: "CLI" }] : [];
 }
+
+const titleOf = memoByFile(
+    (store): string | undefined => {
+        try {
+            return withForeignSqlite(store, (db) => {
+                const prompt = conversation(db).map(promptOf).find(Boolean);
+                return prompt && titleFrom(readMeta(db)?.name || prompt);
+            });
+        } catch {
+            // A store Cursor is halfway through creating is not a chat yet.
+            return undefined;
+        }
+    },
+    (store) => String(lastWrite(store)),
+);
 
 function readMeta(db: SqliteDatabase): StoreMeta | undefined {
     const row = db.query<{ value: string }>("SELECT value FROM meta WHERE key = '0'").get();

@@ -1,6 +1,7 @@
 import {
   ChartNoAxesColumnIcon,
   GitPullRequestIcon,
+  HistoryIcon,
   HouseIcon,
   LayersIcon,
   RefreshCwIcon,
@@ -25,7 +26,7 @@ import { useDesktopUpdateCheck } from "../useDesktopUpdateCheck";
  * work from. Those rows used to sit in each panel's footer; on phones the rail
  * is not drawn and the footer keeps them (see SidebarChromeFooter).
  */
-type RailDestination = "/" | "/usage" | "/artifacts" | "/pull-requests" | "/settings";
+type RailDestination = "/" | "/usage" | "/artifacts" | "/pull-requests" | "/import" | "/settings";
 
 function RailButton({
   icon: Icon,
@@ -93,6 +94,7 @@ export const AppRail = memo(function AppRail() {
   const onUsage = pathname === "/usage";
   const onArtifacts = pathname === "/artifacts";
   const onPullRequests = pathname === "/pull-requests";
+  const onImport = pathname === "/import";
 
   return (
     <nav
@@ -102,7 +104,7 @@ export const AppRail = memo(function AppRail() {
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1.5">
         {/* Home is every thread surface — the panel decides which one. */}
         <RailButton
-          active={!onSettings && !onUsage && !onArtifacts && !onPullRequests}
+          active={!onSettings && !onUsage && !onArtifacts && !onPullRequests && !onImport}
           icon={HouseIcon}
           label="Home"
           onClick={() => go("/")}
@@ -125,6 +127,12 @@ export const AppRail = memo(function AppRail() {
           icon={GitPullRequestIcon}
           label="Pull requests"
           onClick={() => go("/pull-requests")}
+        />
+        <RailButton
+          active={onImport}
+          icon={HistoryIcon}
+          label="Import sessions"
+          onClick={() => go("/import")}
         />
       </div>
       <div className="flex shrink-0 flex-col items-center gap-1.5">

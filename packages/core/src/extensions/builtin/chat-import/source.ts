@@ -15,6 +15,8 @@ export interface ChatSummary {
     updatedAt: number;
     /** Which variant of the agent wrote it, when an agent has more than one (Cursor CLI vs IDE). */
     origin?: string;
+    /** The folder the chat ran in, when the source records it. */
+    cwd?: string;
 }
 
 /** A chat read into loop's shape, ready to preview. */
@@ -22,6 +24,8 @@ export interface ImportedChat {
     id: string;
     title: string;
     entries: Entry[];
+    /** The folder the chat ran in, when the source records it. */
+    cwd?: string;
     /** The API calls the chat made, as the source logged them; absent when it logs none (they are estimated). */
     calls?: ImportedCall[];
 }
@@ -39,6 +43,12 @@ export interface ChatSource {
     readonly pricing: { agent: string; vendor?: string };
     /** Chats recorded in `cwd`, newest first. */
     list(cwd: string): ChatSummary[];
+    /**
+     * Every chat the agent keeps, whatever folder it ran in, in no order.
+     * `folders` are the folders already known of: a source that files chats
+     * under a hash of the path can only name the folder by recognising it.
+     */
+    listAll(folders: readonly string[]): ChatSummary[];
     /**
      * One chat by id (or an unambiguous prefix of one). Looked up in `cwd`
      * first, then everywhere the agent keeps chats, so an id copied from any

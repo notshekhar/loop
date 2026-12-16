@@ -1,3 +1,4 @@
+export { type BranchMap, type BranchPrompt, buildBranchMap, type ForkedSession, type PromptVersion } from "./branch-map";
 export { Session, extractMessageText, generateEntryId, type SessionTreeNode } from "./session";
 export { SessionManager, type SessionInfo, type NewSessionOptions } from "./manager";
 export { adaptSessionEntry } from "./session-adapter";
@@ -14,6 +15,7 @@ export { SessionStore, getSessionStore, type SessionFolder, type SessionPage, ty
 export { normalizeUsage, type NormalizedUsage } from "./usage";
 export { addNote, clearNotes, listNotes, takeNote, type SessionNote } from "./notes";
 export {
+    chatImports,
     findChatImport,
     importedChatIds,
     recordChatImport,

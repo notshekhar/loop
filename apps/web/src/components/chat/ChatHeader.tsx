@@ -19,6 +19,8 @@ import { SessionInsights } from "../loop/SessionInsights";
 import { SessionTreeDialog } from "../loop/SessionTreeDialog";
 import { TeamHeaderButton, TeamLeadCrumb } from "../loop/TeamHeader";
 import { SideThreadCrumb } from "../loop/SideThreadCrumb";
+import { ForkCrumb } from "../loop/ForkCrumb";
+import type { SessionBranches } from "../../loop/useSessionBranches";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useLoopProjectFileScripts } from "~/hooks/useLoopProjectFileScripts";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -41,6 +43,7 @@ interface ChatHeaderProps {
   /** loop's own session id for this thread, or null while it is still a draft
    * loop has never been told about. */
   loopSessionId: string | null;
+  sessionBranches: SessionBranches | null;
   /** A turn is in flight: the usage numbers move constantly and loop refuses
    * to compact. */
   isTurnRunning: boolean;
@@ -84,6 +87,7 @@ export const ChatHeader = memo(function ChatHeader({
   rightPanelOpen,
   gitCwd,
   loopSessionId,
+  sessionBranches,
   isTurnRunning,
   onOpenLoopSession,
   onNewThreadInProject,
@@ -137,6 +141,7 @@ export const ChatHeader = memo(function ChatHeader({
         ) : null}
         <TeamLeadCrumb environmentId={activeThreadEnvironmentId} threadId={activeThreadId} />
         <SideThreadCrumb environmentId={activeThreadEnvironmentId} threadId={activeThreadId} />
+        <ForkCrumb environmentId={activeThreadEnvironmentId} branches={sessionBranches} />
         <Tooltip>
           <TooltipTrigger
             render={
@@ -178,6 +183,7 @@ export const ChatHeader = memo(function ChatHeader({
         <TeamHeaderButton environmentId={activeThreadEnvironmentId} threadId={activeThreadId} />
         <SessionInsights cwd={activeProjectCwd} running={isTurnRunning} sessionId={loopSessionId} />
         <SessionTreeDialog
+          branches={sessionBranches}
           cwd={activeProjectCwd}
           onOpenSession={onOpenLoopSession}
           running={isTurnRunning}

@@ -15,6 +15,7 @@ import { Route as PairRouteImport } from './routes/pair'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ChatArtifactsRouteImport } from './routes/_chat.artifacts'
+import { Route as ChatImportRouteImport } from './routes/_chat.import'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
 import { Route as ChatUsageRouteImport } from './routes/_chat.usage'
 import { Route as ConnectCallbackRouteImport } from './routes/connect_.callback'
@@ -62,6 +63,11 @@ const ChatIndexRoute = ChatIndexRouteImport.update({
 const ChatArtifactsRoute = ChatArtifactsRouteImport.update({
   id: '/artifacts',
   path: '/artifacts',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatImportRoute = ChatImportRouteImport.update({
+  id: '/import',
+  path: '/import',
   getParentRoute: () => ChatRoute,
 } as any)
 const ChatPullRequestsRoute = ChatPullRequestsRouteImport.update({
@@ -167,6 +173,7 @@ export interface FileRoutesByFullPath {
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/artifacts': typeof ChatArtifactsRoute
+  '/import': typeof ChatImportRoute
   '/pull-requests': typeof ChatPullRequestsRoute
   '/usage': typeof ChatUsageRoute
   '/connect/callback': typeof ConnectCallbackRoute
@@ -192,6 +199,7 @@ export interface FileRoutesByTo {
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/artifacts': typeof ChatArtifactsRoute
+  '/import': typeof ChatImportRoute
   '/pull-requests': typeof ChatPullRequestsRoute
   '/usage': typeof ChatUsageRoute
   '/connect/callback': typeof ConnectCallbackRoute
@@ -220,6 +228,7 @@ export interface FileRoutesById {
   '/pair': typeof PairRoute
   '/settings': typeof SettingsRouteWithChildren
   '/_chat/artifacts': typeof ChatArtifactsRoute
+  '/_chat/import': typeof ChatImportRoute
   '/_chat/pull-requests': typeof ChatPullRequestsRoute
   '/_chat/usage': typeof ChatUsageRoute
   '/connect_/callback': typeof ConnectCallbackRoute
@@ -249,6 +258,7 @@ export interface FileRouteTypes {
     | '/pair'
     | '/settings'
     | '/artifacts'
+    | '/import'
     | '/pull-requests'
     | '/usage'
     | '/connect/callback'
@@ -274,6 +284,7 @@ export interface FileRouteTypes {
     | '/pair'
     | '/settings'
     | '/artifacts'
+    | '/import'
     | '/pull-requests'
     | '/usage'
     | '/connect/callback'
@@ -301,6 +312,7 @@ export interface FileRouteTypes {
     | '/pair'
     | '/settings'
     | '/_chat/artifacts'
+    | '/_chat/import'
     | '/_chat/pull-requests'
     | '/_chat/usage'
     | '/connect_/callback'
@@ -373,6 +385,13 @@ declare module '@tanstack/react-router' {
       path: '/artifacts'
       fullPath: '/artifacts'
       preLoaderRoute: typeof ChatArtifactsRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/import': {
+      id: '/_chat/import'
+      path: '/import'
+      fullPath: '/import'
+      preLoaderRoute: typeof ChatImportRouteImport
       parentRoute: typeof ChatRoute
     }
     '/_chat/pull-requests': {
@@ -513,6 +532,7 @@ declare module '@tanstack/react-router' {
 
 interface ChatRouteChildren {
   ChatArtifactsRoute: typeof ChatArtifactsRoute
+  ChatImportRoute: typeof ChatImportRoute
   ChatPullRequestsRoute: typeof ChatPullRequestsRoute
   ChatUsageRoute: typeof ChatUsageRoute
   ChatIndexRoute: typeof ChatIndexRoute
@@ -523,6 +543,7 @@ interface ChatRouteChildren {
 
 const ChatRouteChildren: ChatRouteChildren = {
   ChatArtifactsRoute: ChatArtifactsRoute,
+  ChatImportRoute: ChatImportRoute,
   ChatPullRequestsRoute: ChatPullRequestsRoute,
   ChatUsageRoute: ChatUsageRoute,
   ChatIndexRoute: ChatIndexRoute,

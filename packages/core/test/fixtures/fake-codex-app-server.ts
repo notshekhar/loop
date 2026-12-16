@@ -62,6 +62,8 @@ function handle(msg: { id?: number; method?: string; params?: Record<string, unk
         case "thread/resume":
             if (p.threadId === "thread-live") return send({ id: msg.id, result: { thread: { id: "thread-live" } } });
             return send({ id: msg.id, error: { code: -32600, message: `no rollout found for thread id ${String(p.threadId)}` } });
+        case "thread/fork":
+            return send({ id: msg.id, result: { thread: { id: "thread-copy" } } });
         case "turn/start": {
             const text = ((p.input as Array<{ type: string; text?: string }>) ?? []).map((i) => i.text ?? "").join("\n");
             send({ id: msg.id, result: { turn: { id: "turn1", status: "inProgress" } } });

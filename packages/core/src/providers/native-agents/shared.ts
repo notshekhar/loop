@@ -48,6 +48,8 @@ export const NATIVE_CONTEXT_FILES: Record<NativeAgentProviderId, readonly string
  */
 export interface NativeAgentTurnContext {
     loopSessionId: string;
+    /** The entry ids of the prompts on the session's current branch, this turn's included. */
+    promptIds?: readonly string[];
     cwd: string;
     planMode: boolean;
     /** The user opted into per-tool approval prompts (bashApprove). */
@@ -62,6 +64,7 @@ export function readTurnContext(
     if (!raw || typeof raw.loopSessionId !== "string" || typeof raw.cwd !== "string") return undefined;
     return {
         loopSessionId: raw.loopSessionId,
+        ...(Array.isArray(raw.promptIds) ? { promptIds: raw.promptIds } : {}),
         cwd: raw.cwd,
         planMode: raw.planMode === true,
         approvals: raw.approvals === true,
@@ -81,6 +84,13 @@ interface SessionLink {
     /** Non-system prompt messages the native session had seen when it last ran. */
     seen: number;
     updatedAt: number;
+    /**
+     * The last prompt it had seen. A session can be moved to another of its
+     * branches, where `seen` counts just as well but means other messages.
+     */
+    lastPromptId?: string;
+    /** The native session belongs to someone else (an imported chat): continue a copy, leave it as it is. */
+    fork?: boolean;
 }
 
 type Links = Record<string, SessionLink>;
@@ -110,6 +120,24 @@ export function setSessionLink(provider: NativeAgentProviderId, loopSessionId: s
     );
 }
 
+/** The native sessions loop itself is running, as opposed to ones the user started in the agent's own app. */
+export function ownNativeSessions(provider: NativeAgentProviderId): Set<string> {
+    const own = Object.entries(readJsonFile<Links>(LINKS_FILE())).filter(
+        ([key, link]) => key.startsWith(`${provider}:`) && !link.fork,
+    );
+    return new Set(own.map(([, link]) => link.nativeId));
+}
+
+/**
+ * How much of an imported conversation its native session already holds:
+ * everything up to and including the last prompt that was answered. What
+ * follows it is the agent's own reply, which planPrompt knows to skip.
+ */
+export function answeredMessages(messages: ReadonlyArray<{ role: string }>): number {
+    const answered = messages.findLastIndex((m) => m.role !== "user");
+    return messages.slice(0, answered + 1).findLastIndex((m) => m.role === "user") + 1;
+}
+
 /** Record that `nativeId` now continues this loop session, having seen `seen` messages. */
 export function linkNativeSession(
     provider: NativeAgentProviderId,
@@ -117,7 +145,24 @@ export function linkNativeSession(
     nativeId: string,
     seen: number,
 ): void {
-    if (ctx) setSessionLink(provider, ctx.loopSessionId, { nativeId, seen, updatedAt: Date.now() });
+    if (!ctx) return;
+    const lastPromptId = ctx.promptIds?.at(-1);
+    setSessionLink(provider, ctx.loopSessionId, {
+        nativeId,
+        seen,
+        updatedAt: Date.now(),
+        ...(lastPromptId ? { lastPromptId } : {}),
+    });
+}
+
+/** The session's link, unless it was made on a branch the session is no longer on. */
+function linkOnThisBranch(
+    provider: NativeAgentProviderId,
+    ctx: NativeAgentTurnContext,
+): SessionLink | undefined {
+    const link = getSessionLink(provider, ctx.loopSessionId);
+    const elsewhere = link?.lastPromptId && ctx.promptIds && !ctx.promptIds.includes(link.lastPromptId);
+    return elsewhere ? undefined : link;
 }
 
 /** What one native turn attempt reports: done, or "the session to resume is gone". */
@@ -136,7 +181,7 @@ export function streamNativeTurn(
     runTurn: (ctx: NativeAgentTurnContext | undefined, plan: PromptPlan, enqueue: (part: LanguageModelV4StreamPart) => void) => Promise<TurnOutcome>,
 ): LanguageModelV4StreamResult {
     const ctx = readTurnContext(options, provider);
-    const link = ctx ? getSessionLink(provider, ctx.loopSessionId) : undefined;
+    const link = ctx ? linkOnThisBranch(provider, ctx) : undefined;
     return streamFrom(async (enqueue) => {
         const outcome = await runTurn(ctx, planPrompt(options.prompt, link, planOpts), enqueue);
         if (outcome === "missing-session") await runTurn(ctx, planPrompt(options.prompt, undefined, planOpts), enqueue);
@@ -148,6 +193,8 @@ export function streamNativeTurn(
 export interface PromptPlan {
     /** Native session to resume, when its memory already covers the history. */
     resumeId?: string;
+    /** Resume a copy of that session rather than the session itself. */
+    fork?: boolean;
     /** The user message(s) to send this turn — with history seeded in when not resuming. */
     text: string;
     /** Images attached to the new user message(s). */
@@ -186,7 +233,9 @@ export function planPrompt(
         link !== undefined &&
         link.seen <= firstNew &&
         msgs.slice(link.seen, firstNew).every((m) => m.role === "assistant" || m.role === "tool");
-    if (resumable) return { resumeId: link.nativeId, text, images, seen: msgs.length };
+    if (resumable) {
+        return { resumeId: link.nativeId, ...(link.fork ? { fork: true } : {}), text, images, seen: msgs.length };
+    }
 
     const system = opts.inlineSystem ? systemPromptOf(prompt) : "";
     const history = msgs.slice(0, firstNew);

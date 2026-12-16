@@ -106,6 +106,16 @@ export class SessionStore {
         return row ? toRecord(row) : null;
     }
 
+    /** The sessions that record this one as where they came from, oldest first. */
+    sessionsFrom(pubId: string): SessionRecord[] {
+        return this.db
+            .query<SessionRow, [string]>(
+                "SELECT * FROM sessions AS s WHERE parent_pub LIKE '%' || ? || '.jsonl' AND archived_at IS NULL ORDER BY id",
+            )
+            .all(pubId)
+            .map(toRecord);
+    }
+
     /**
      * Sessions, newest first.
      *

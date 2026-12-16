@@ -163,6 +163,26 @@ describe("codex over app-server", () => {
         expect(getSessionLink("codex-cli", gone.loopSessionId)?.nativeId).toBe("thread-new");
     });
 
+    test("an imported chat's thread is continued as a copy, which is then the one resumed", async () => {
+        const imported = ctx();
+        setSessionLink("codex-cli", imported.loopSessionId, { nativeId: "thread-live", seen: 0, updatedAt: Date.now(), fork: true });
+        await collect(call("hi", imported));
+        expect(sent("thread/fork")[0]).toMatchObject({ threadId: "thread-live", model: "gpt-test" });
+        expect(sent("thread/resume")).toHaveLength(0);
+        const link = getSessionLink("codex-cli", imported.loopSessionId);
+        expect(link?.nativeId).toBe("thread-copy");
+        expect(link?.fork).toBeUndefined();
+    });
+
+    test("a thread linked on one branch is not resumed from another", async () => {
+        const moved = { ...ctx(), promptIds: ["p1-other", "p2"] };
+        setSessionLink("codex-cli", moved.loopSessionId, { nativeId: "thread-live", seen: 0, updatedAt: Date.now(), lastPromptId: "p1" });
+        await collect(call("hi", moved));
+        expect(sent("thread/resume")).toHaveLength(0);
+        expect(sent("thread/start")).toHaveLength(1);
+        expect(getSessionLink("codex-cli", moved.loopSessionId)?.lastPromptId).toBe("p2");
+    });
+
     test("Esc interrupts the turn instead of killing Codex mid-write", async () => {
         const ac = new AbortController();
         const done = collect(call("wait", ctx(), { abortSignal: ac.signal }));

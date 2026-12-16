@@ -34,6 +34,7 @@ import {
   FileSearchIcon,
   FolderIcon,
   FolderPlusIcon,
+  HistoryIcon,
   LinkIcon,
   MessageSquareIcon,
   RefreshCwIcon,
@@ -1538,6 +1539,18 @@ function OpenCommandPaletteDialog(props: {
     icon: <ChartNoAxesColumnIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:import-sessions",
+    searchTerms: ["import", "resume", "sessions", "chats", "claude code", "codex", "cursor"],
+    title: "Import sessions",
+    description: "Continue a Claude Code, Codex or Cursor chat in loop",
+    icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/import" });
     },
   });
 

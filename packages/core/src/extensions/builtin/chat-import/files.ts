@@ -2,7 +2,18 @@
  * Reading other agents' files without ever changing them: JSONL transcripts,
  * the first part of a large one, and SQLite databases another program owns.
  */
-import { closeSync, constants, copyFileSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync } from "node:fs";
+import {
+    closeSync,
+    constants,
+    copyFileSync,
+    existsSync,
+    mkdtempSync,
+    openSync,
+    readFileSync,
+    readSync,
+    rmSync,
+    statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSqlite, type SqliteDatabase } from "../../../sessions/sqlite";
@@ -26,6 +37,31 @@ export function readJsonlHead(path: string, bytes = 256 * 1024): unknown[] {
     } finally {
         closeSync(fd);
     }
+}
+
+/**
+ * `read`, remembered per file until the file changes. Listing every chat
+ * reads the head of every transcript; only the ones written since the last
+ * look need reading again.
+ */
+export function memoByFile<T>(
+    read: (path: string) => T,
+    stampOf: (path: string) => string = modifiedStamp,
+): (path: string) => T {
+    const seen = new Map<string, { stamp: string; value: T }>();
+    return (path) => {
+        const stamp = stampOf(path);
+        const known = seen.get(path);
+        if (known?.stamp === stamp) return known.value;
+        const value = read(path);
+        seen.set(path, { stamp, value });
+        return value;
+    };
+}
+
+function modifiedStamp(path: string): string {
+    const { mtimeMs, size } = statSync(path);
+    return `${mtimeMs}:${size}`;
 }
 
 function parseJsonLines(text: string): unknown[] {

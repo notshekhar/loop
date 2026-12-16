@@ -237,6 +237,8 @@ import {
   type ConversationView,
 } from "./chat/TrajectoryView";
 import { ChatHeader } from "./chat/ChatHeader";
+import { BranchProvider } from "./loop/BranchControls";
+import { useSessionBranches } from "../loop/useSessionBranches";
 import { isDraftThread, loopSessionIdFor, sendQueuedTurnNow } from "../loop/handlers/dispatch";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "./chat/PanelLayoutControls";
 import { type ExpandedImagePreview } from "./chat/ExpandedImagePreview";
@@ -2114,6 +2116,13 @@ function ChatViewContent(props: ChatViewProps) {
   );
   const selectedProvider: ProviderDriverKind = lockedProvider ?? unlockedSelectedProvider;
   const phase = derivePhase(activeThread?.session ?? null);
+  const activeLoopSessionId =
+    activeThread && !isDraftThread(activeThread.id) ? loopSessionIdFor(activeThread.id) : null;
+  const sessionBranches = useSessionBranches(
+    activeLoopSessionId,
+    activeProject?.workspaceRoot,
+    phase === "running",
+  );
   const threadActivities = activeThread?.activities ?? EMPTY_ACTIVITIES;
   const workLogEntries = useMemo(() => deriveWorkLogEntries(threadActivities), [threadActivities]);
   const pendingApprovals = useMemo(
@@ -5894,9 +5903,8 @@ function ChatViewContent(props: ChatViewProps) {
             // A thread the composer minted lives under a client uuid until the
             // first turn creates loop's session; `loopSessionIdFor` maps it,
             // and `isDraftThread` is what says loop has never heard of it.
-            loopSessionId={
-              isDraftThread(activeThread.id) ? null : loopSessionIdFor(activeThread.id)
-            }
+            loopSessionId={activeLoopSessionId}
+            sessionBranches={sessionBranches}
             isTurnRunning={phase === "running"}
             onOpenLoopSession={openLoopSession}
             onNewThreadInProject={handleNewThreadInActiveProject}
@@ -5954,42 +5962,50 @@ function ChatViewContent(props: ChatViewProps) {
                   loading={threadDetailLoading}
                 />
               ) : (
-                <MessagesTimeline
-                  key={activeThread.id}
-                  isWorking={isWorking}
-                  activeTurnInProgress={isWorking || !latestTurnSettled}
-                  activeTurnStartedAt={activeWorkStartedAt}
-                  listRef={legendListRef}
-                  timelineEntries={timelineEntries}
-                  latestTurn={activeLatestTurn}
-                  runningTurnId={
-                    activeThread.session?.status === "running"
-                      ? activeThread.session.activeTurnId
-                      : null
-                  }
-                  turnDiffSummaryByAssistantMessageId={turnDiffSummaryByAssistantMessageId}
-                  activeThreadEnvironmentId={activeThread.environmentId}
-                  routeThreadKey={routeThreadKey}
-                  onOpenTurnDiff={onOpenTurnDiff}
-                  revertTurnCountByUserMessageId={revertTurnCountByUserMessageId}
-                  onRevertUserMessage={onRevertUserMessage}
-                  onSubmitUi={onSubmitUi}
-                  isRevertingCheckpoint={isRevertingCheckpoint}
-                  onImageExpand={onExpandTimelineImage}
-                  markdownCwd={gitCwd ?? undefined}
-                  resolvedTheme={resolvedTheme}
-                  timestampFormat={timestampFormat}
-                  workspaceRoot={activeWorkspaceRoot}
-                  skills={activeProviderStatus?.skills ?? EMPTY_PROVIDER_SKILLS}
-                  anchorMessageId={timelineAnchorMessageId}
-                  onAnchorReady={onTimelineAnchorReady}
-                  onAnchorSizeChanged={onTimelineAnchorSizeChanged}
-                  contentInsetEndAdjustment={composerOverlayHeight}
-                  onIsAtEndChange={onIsAtEndChange}
-                  onManualNavigation={cancelTimelineLiveFollowForUserNavigation}
-                  hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
-                  topFadeEnabled={!hasTimelineTopBanner}
-                />
+                <BranchProvider
+                  sessionId={activeLoopSessionId}
+                  cwd={activeProject?.workspaceRoot}
+                  branches={sessionBranches}
+                  running={phase === "running"}
+                  onOpenSession={openLoopSession}
+                >
+                  <MessagesTimeline
+                    key={activeThread.id}
+                    isWorking={isWorking}
+                    activeTurnInProgress={isWorking || !latestTurnSettled}
+                    activeTurnStartedAt={activeWorkStartedAt}
+                    listRef={legendListRef}
+                    timelineEntries={timelineEntries}
+                    latestTurn={activeLatestTurn}
+                    runningTurnId={
+                      activeThread.session?.status === "running"
+                        ? activeThread.session.activeTurnId
+                        : null
+                    }
+                    turnDiffSummaryByAssistantMessageId={turnDiffSummaryByAssistantMessageId}
+                    activeThreadEnvironmentId={activeThread.environmentId}
+                    routeThreadKey={routeThreadKey}
+                    onOpenTurnDiff={onOpenTurnDiff}
+                    revertTurnCountByUserMessageId={revertTurnCountByUserMessageId}
+                    onRevertUserMessage={onRevertUserMessage}
+                    onSubmitUi={onSubmitUi}
+                    isRevertingCheckpoint={isRevertingCheckpoint}
+                    onImageExpand={onExpandTimelineImage}
+                    markdownCwd={gitCwd ?? undefined}
+                    resolvedTheme={resolvedTheme}
+                    timestampFormat={timestampFormat}
+                    workspaceRoot={activeWorkspaceRoot}
+                    skills={activeProviderStatus?.skills ?? EMPTY_PROVIDER_SKILLS}
+                    anchorMessageId={timelineAnchorMessageId}
+                    onAnchorReady={onTimelineAnchorReady}
+                    onAnchorSizeChanged={onTimelineAnchorSizeChanged}
+                    contentInsetEndAdjustment={composerOverlayHeight}
+                    onIsAtEndChange={onIsAtEndChange}
+                    onManualNavigation={cancelTimelineLiveFollowForUserNavigation}
+                    hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
+                    topFadeEnabled={!hasTimelineTopBanner}
+                  />
+                </BranchProvider>
               )}
 
               {/* scroll to end pill — shown when user has scrolled away from the live edge */}

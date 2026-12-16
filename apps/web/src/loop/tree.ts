@@ -53,6 +53,18 @@ export interface SessionTreeView {
   readonly branchPointIds: readonly string[];
 }
 
+const branchListeners = new Set<() => void>();
+
+/** Notified when this client moved a session to another branch, or forked one. Returns an unsubscribe. */
+export function onBranchesChange(listener: () => void): () => void {
+  branchListeners.add(listener);
+  return () => branchListeners.delete(listener);
+}
+
+function notifyBranchesChanged(): void {
+  for (const listener of branchListeners) listener();
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -95,6 +107,7 @@ export async function branchSession(
 ): Promise<{ readonly leafId: string | null; readonly model?: string }> {
   const result = await loopCall<unknown>("session.branch", { sessionId, entryId }, cwd);
   notifyThreadChanged(sessionId);
+  notifyBranchesChanged();
   if (!isRecord(result)) throw new Error("loop did not report where the session moved to");
   return {
     leafId: typeof result.leafId === "string" ? result.leafId : null,
@@ -138,6 +151,7 @@ export async function forkSession(
   // is what "fork does nothing" looks like. loop broadcasts nothing here, so
   // the rebuild has to be asked for.
   notifyThreadChanged(result.sessionId);
+  notifyBranchesChanged();
   return {
     sessionId: result.sessionId,
     cwd: typeof result.cwd === "string" ? result.cwd : (cwd ?? ""),

@@ -12,7 +12,7 @@
  * A chat imported before isn't saved again — that would bill its calls to the
  * ledger twice — the menu opens the session it became instead.
  */
-import { fmtUsd, formatTokens, recordChatImport, type CommandContext, type ImportPreview } from "@notshekhar/loop-core";
+import { fmtUsd, formatTokens, saveImportedChat, type CommandContext, type ImportPreview } from "@notshekhar/loop-core";
 import type { SelectItem } from "@notshekhar/loop-tui";
 import type { AppDeps } from "../deps";
 import type { AppState } from "../state";
@@ -74,16 +74,13 @@ export function createImportPreviewHandlers(state: AppState, deps: AppDeps): Imp
     }
 
     async function save(chat: ImportPreview): Promise<void> {
-        const session = await deps.manager.create({ cwd: state.cwd, provider: state.provider, model: state.modelId });
-        // A copy: the session stamps ids and parents onto what it appends.
-        await session.appendAll(structuredClone(chat.entries));
-        await session.setName(chat.title);
-        recordChatImport({
-            source: chat.origin.source,
-            chatId: chat.origin.chatId,
-            sessionPub: session.id,
-            cwd: state.cwd,
+        const session = await saveImportedChat(deps.manager, {
+            title: chat.title,
+            entries: chat.entries,
+            origin: chat.origin,
             calls: chat.cost.calls,
+            cwd: state.cwd,
+            model: state.modelId,
         });
         await resumeSessionById(state, deps, session.id);
         history.addSystem(

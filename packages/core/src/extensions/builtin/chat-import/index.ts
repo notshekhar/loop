@@ -17,16 +17,25 @@
 import type { CommandContext } from "../../../commands/registry";
 import { getSetting } from "../../../settings";
 import type { ExtensionAPI } from "../../api";
+import { isNativeAgentProvider, ownNativeSessions } from "../../../providers/native-agents/shared";
 import { claudeCodeSource } from "./claude-code";
 import { codexSource } from "./codex";
 import { estimateChatCost } from "./cost";
 import { cursorSource } from "./cursor";
 import { chatPickerItems } from "./picker";
-import { type ChatSource, defaultRoots, type ImportedChat, type SourceRoots } from "./source";
+import { type ChatSource, type ChatSummary, defaultRoots, type ImportedChat, type SourceRoots } from "./source";
 
 interface ImportCommand {
     name: string;
     source: (roots: SourceRoots) => ChatSource;
+}
+
+/** Hides the chats loop itself runs: each is already a loop session. */
+export function notLoopsOwn(source: ChatSource): (chat: ChatSummary) => boolean {
+    const own = isNativeAgentProvider(source.pricing.agent)
+        ? ownNativeSessions(source.pricing.agent)
+        : new Set<string>();
+    return (chat) => !own.has(chat.id);
 }
 
 const COMMANDS: ImportCommand[] = [
@@ -36,9 +45,9 @@ const COMMANDS: ImportCommand[] = [
 ];
 
 /** Prices a source that names no model (Cursor) when loop has no default either. */
-const FALLBACK_MODEL = "anthropic/claude-sonnet-5-5";
+export const FALLBACK_MODEL = "anthropic/claude-sonnet-5-5";
 
-const allSources = () => COMMANDS.map((c) => c.source(defaultRoots()));
+export const allChatSources = () => COMMANDS.map((c) => c.source(defaultRoots()));
 
 // Loaded on use: the import records sit beside the cost ledger, which imports
 // the catalog, which imports the extension host — which imports this file.
@@ -75,7 +84,7 @@ async function importOne(
 }
 
 async function importAny(api: ExtensionAPI, ctx: CommandContext): Promise<void> {
-    const sources = allSources();
+    const sources = allChatSources();
     const picked = await pickChat(
         api,
         ctx,
@@ -103,7 +112,7 @@ async function pickChat(
     const { importedChatIds } = await importRecords();
     const rows = sources.flatMap((source) => {
         const imported = importedChatIds(source.id);
-        return source.list(ctx.cwd).map((chat) => ({
+        return source.list(ctx.cwd).filter(notLoopsOwn(source)).map((chat) => ({
             ...chat,
             id: several ? `${source.id}:${chat.id}` : chat.id,
             origin: several ? [source.label, chat.origin].filter(Boolean).join(" ") : chat.origin,
@@ -143,7 +152,7 @@ async function previewChat(ctx: CommandContext, source: ChatSource, chatId: stri
         source: source.label,
         title: chat.title,
         entries: chat.entries,
-        origin: { source: source.id, chatId: chat.id },
+        origin: { source: source.id, chatId: chat.id, agent: source.pricing.agent, cwd: chat.cwd },
         cost,
         importedAs: findChatImport(source.id, chat.id),
     });

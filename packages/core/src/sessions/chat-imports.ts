@@ -31,14 +31,20 @@ export interface ChatImportRecord {
     calls: readonly ImportedCallCost[];
 }
 
+/**
+ * A chat imported again, because it went on in the agent's own app, only adds
+ * the calls made since: the earlier ones are already in the ledger.
+ */
 export function recordChatImport(record: ChatImportRecord): void {
     const db = getDb();
+    const lastImport = importedAt(record.source, record.chatId) ?? 0;
     db.transaction(() => {
         db.run(
             "INSERT OR REPLACE INTO imported_chats (source, chat_id, session_pub, imported_at) VALUES (?, ?, ?, ?)",
             [record.source, record.chatId, record.sessionPub, Date.now()],
         );
         for (const call of record.calls) {
+            if (call.ts <= lastImport) continue;
             addLedgerRow({
                 provider: call.model.slice(0, call.model.indexOf("/")),
                 model: call.model,
@@ -65,14 +71,27 @@ export function findChatImport(source: string, chatId: string): string | undefin
     return row?.session_pub;
 }
 
-/** Every chat id of `source` that is already a loop session — the picker marks these. */
-export function importedChatIds(source: string): Set<string> {
+function importedAt(source: string, chatId: string): number | undefined {
+    return getDb()
+        .query<{ imported_at: number }, [string, string]>(
+            "SELECT imported_at FROM imported_chats WHERE source = ? AND chat_id = ?",
+        )
+        .get(source, chatId)?.imported_at;
+}
+
+/** Chat id → the loop session it is and when it became one, for every imported chat of `source`. */
+export function chatImports(source: string): Map<string, { sessionId: string; importedAt: number }> {
     const rows = getDb()
-        .query<{ chat_id: string }, [string]>(
-            `SELECT i.chat_id FROM imported_chats i
+        .query<{ chat_id: string; session_pub: string; imported_at: number }, [string]>(
+            `SELECT i.chat_id, i.session_pub, i.imported_at FROM imported_chats i
              JOIN sessions s ON s.pub_id = i.session_pub
              WHERE i.source = ?`,
         )
         .all(source);
-    return new Set(rows.map((r) => r.chat_id));
+    return new Map(rows.map((r) => [r.chat_id, { sessionId: r.session_pub, importedAt: r.imported_at }]));
+}
+
+/** Every chat id of `source` that is already a loop session — the picker marks these. */
+export function importedChatIds(source: string): Set<string> {
+    return new Set(chatImports(source).keys());
 }

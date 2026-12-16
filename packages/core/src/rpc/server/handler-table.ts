@@ -2,6 +2,7 @@ import { agentHandlers } from "./agent-handlers";
 import { artifactHandlers } from "./artifact-handlers";
 import { authHandlers } from "./auth-handlers";
 import { catalogHandlers } from "./catalog-handlers";
+import { chatLibraryHandlers } from "./chat-library-handlers";
 import { connectionHandlers } from "./connection-handlers";
 import type { HandlerTable, RpcHost } from "./rpc-host";
 import { serverInfoHandlers } from "./server-info-handlers";
@@ -28,6 +29,7 @@ export function buildHandlerTable(host: RpcHost): HandlerTable {
         ...agentHandlers(host),
         ...authHandlers(),
         ...catalogHandlers(host),
+        ...chatLibraryHandlers(host),
         ...settingsHandlers(host),
         ...serverInfoHandlers(host),
         ...connectionHandlers(),

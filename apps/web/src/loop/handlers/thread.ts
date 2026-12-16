@@ -798,6 +798,7 @@ function foldMessage(
     out.messages.push({
       // The id the client already drew this message under, or it shows twice.
       id: recentUserMessageId(scope.sessionId, text) ?? message.id,
+      promptEntryId: message.id,
       role: "user",
       text,
       ...(attachments.length > 0 ? { attachments } : {}),
