@@ -21,6 +21,7 @@ import { isCodeRunPayload, type CodeRunPayload } from "./code-run";
 import { resultFailure } from "./reduce";
 import { btwOf } from "./btw";
 import { teamPartOf, type TeamEntryMeta } from "./team";
+import { ReplayTimes, runEntryStart, type StoredStepTiming } from "./run-times";
 
 /** The parts of a saved entry this reads (packages/core/src/types.ts Entry). */
 interface EntryLike {
@@ -31,6 +32,8 @@ interface EntryLike {
     readonly content?: unknown;
     readonly interrupted?: boolean;
     readonly reasoningMs?: readonly number[];
+    /** The step's wall clock, recorded since v0.19.26 (run-times.ts). */
+    readonly timing?: StoredStepTiming;
     // compact
     readonly summary?: string;
     readonly cutAt?: number;
@@ -101,6 +104,11 @@ function userParts(content: unknown): TranscriptPart[] {
     return parts;
 }
 
+/** A subagent run is saved when it finishes; it ran for its recorded duration before that. */
+function subagentClock(entry: EntryLike, savedAt: number): { start: number; end: number } {
+    return { start: savedAt - (entry.durationMs ?? 0), end: savedAt };
+}
+
 function subagentRun(entry: EntryLike): SubagentRun {
     const steps: SubagentStep[] = [];
     for (const step of entry.activity ?? []) {
@@ -161,6 +169,7 @@ export function fromEntries(
                 const tool = target.parts[index] as ToolPart;
                 target.parts[index] = {
                     ...tool,
+                    ...(tool.clock || run.ts === undefined ? {} : { clock: subagentClock(run, run.ts) }),
                     subagent: subagentRun(run),
                     // The run's report is the call's result when no tool entry says otherwise.
                     ...(tool.output === undefined && tool.state !== "output-error" && run.result !== undefined
@@ -177,6 +186,7 @@ export function fromEntries(
                     input: { agent: run.agent, ...(run.prompt === undefined ? {} : { prompt: run.prompt }) },
                     output: run.result,
                     subagent: subagentRun(run),
+                    ...(run.ts === undefined ? {} : { clock: subagentClock(run, run.ts) }),
                 });
             }
         }
@@ -222,6 +232,9 @@ export function fromEntries(
     };
 
     const codeRuns = codeRunsIn(entries);
+    // When each thought and call ran, for its run's "Worked for 18s".
+    const times = new ReplayTimes();
+    let promptAt: number | undefined;
     for (const [position, entry] of entries.entries()) {
         const at = entry.ts ?? 0;
         if (entry.type === "message") {
@@ -234,6 +247,7 @@ export function fromEntries(
             } else if (entry.role === "user") {
                 attachRuns();
                 reply = null;
+                promptAt = at;
                 const btw = btwOf(entry.btw);
                 messages.push({
                     id: entry.id ?? `entry-${position}`,
@@ -244,38 +258,45 @@ export function fromEntries(
             } else if (entry.role === "assistant") {
                 const target = currentReply(at);
                 if (entry.interrupted) target.metadata = { ...target.metadata, interrupted: true };
-                const durations = [...(entry.reasoningMs ?? [])];
                 const parts = Array.isArray(entry.content)
                     ? (entry.content as ContentPart[])
                     : [{ type: "text", text: String(entry.content ?? "") }];
+                const step = times.step(
+                    entry,
+                    parts.flatMap((part) => (part.type === "tool-call" && part.toolCallId ? [part.toolCallId] : [])),
+                );
                 for (const part of parts) {
                     if (part.type === "text" && part.text) {
                         const last = target.parts[target.parts.length - 1];
+                        const writtenAt = step.textAt();
                         if (last?.type === "text") {
-                            target.parts[target.parts.length - 1] = { ...last, text: last.text + part.text } as TextPart;
+                            target.parts[target.parts.length - 1] = { ...last, text: last.text + part.text, writtenAt } as TextPart;
                         } else {
-                            target.parts.push({ type: "text", text: part.text, state: "done" });
+                            target.parts.push({ type: "text", text: part.text, state: "done", writtenAt });
                         }
                     } else if (part.type === "reasoning" && part.text) {
-                        const durationMs = durations.shift();
+                        const thought = step.nextThought();
                         target.parts.push({
                             type: "reasoning",
                             text: part.text,
                             state: "done",
-                            ...(durationMs !== undefined ? { durationMs } : {}),
+                            ...(thought.durationMs !== undefined ? { durationMs: thought.durationMs } : {}),
+                            clock: { start: runEntryStart(target.parts, promptAt, thought.at.start), end: thought.at.end },
                         });
                     } else if (part.type === "tool-call" && part.toolCallId) {
                         if (findTool(target.parts, part.toolCallId) >= 0) continue;
                         const toolName = part.toolName ?? "tool";
+                        const startedAt = step.toolStart(part.toolCallId);
                         target.parts.push({
                             type: `tool-${toolName}`,
                             toolCallId: part.toolCallId,
                             toolName,
                             state: "input-available",
                             input: part.input ?? {},
+                            clock: { start: runEntryStart(target.parts, promptAt, startedAt) },
                         });
                         const run = codeRuns.get(part.toolCallId);
-                        if (run) target.parts.push(...codeRunParts(run));
+                        if (run) target.parts.push(...codeRunParts(run, startedAt));
                     }
                 }
                 attachRuns();
@@ -287,6 +308,7 @@ export function fromEntries(
                     if (index < 0) continue;
                     const { value, error } = unwrapOutput(part.output);
                     const tool = { ...(target.parts[index] as ToolPart) };
+                    tool.clock = { ...tool.clock, end: times.toolEnd(part.toolCallId, at) };
                     if (error !== undefined) {
                         tool.state = "output-error";
                         tool.errorText = error;
@@ -297,6 +319,7 @@ export function fromEntries(
                     target.parts[index] = tool;
                 }
             }
+            times.noteRow(at);
         } else if (entry.type === "subagent") {
             pendingRuns.push({ entry, at: currentLength() });
         } else if (entry.type === "branch-summary" && entry.summary) {
@@ -362,12 +385,17 @@ function codeRunsIn(entries: readonly EntryLike[]): Map<string, CodeRunPayload> 
 }
 
 /** A script's calls as the tool parts they were live, right after its code part. */
-function codeRunParts(run: CodeRunPayload): ToolPart[] {
+/**
+ * A script's calls, as rows under its `code` call. Their own times were never
+ * stored; they sit at the script's start so they never stretch its run's time.
+ */
+function codeRunParts(run: CodeRunPayload, at: number): ToolPart[] {
     return run.calls.map((call) => ({
         type: `tool-${call.toolName}` as const,
         toolCallId: call.id,
         toolName: call.toolName,
         input: call.input ?? {},
+        clock: { start: at, end: at },
         ...(call.error !== undefined
             ? { state: "output-error" as const, errorText: call.error }
             : { state: "output-available" as const, output: call.output }),

@@ -3,6 +3,8 @@ import { AssistantMessageComponent, type FoldableHandle } from "../../ui/message
 import type { ToolExecutionComponent } from "../../ui/tool-execution";
 import type { RunStep } from "../../transcript-folds";
 import type { FoldParticipant, FoldSlot } from "../transcript-fold-view";
+import type { GroupMember } from "../../ui/verb-group";
+import type { EntryClock } from "@notshekhar/loop-core";
 
 /** A selectable transcript entry: a prompt, a response, a thought, a call. */
 export interface Foldable extends FoldParticipant {
@@ -16,9 +18,20 @@ export interface Foldable extends FoldParticipant {
     contentIndex?: number;
 }
 
-/** Prompts, responses and thoughts are what a transcript is scrolled back
- * FOR, so they end any run of tool calls and are never counted into one. */
+/** Prompts and responses are what a transcript is scrolled back FOR, so
+ * they end any run of work and are never counted into one. */
 export const NEVER_FOLDS = (): RunStep => ({ kind: "break" });
+
+/**
+ * An answer ends the run before it — once it SAYS something. Some models
+ * send a bare "\n" text part before every tool call; it draws nothing, so it
+ * is silent: it must neither split one run of work into a stack of headers
+ * nor be handed a header it cannot draw.
+ */
+export const answerFoldStep =
+    (getText: () => string) =>
+    (): RunStep =>
+        getText().trim() ? { kind: "break" } : { kind: "silent" };
 
 /** An entry that is a whole component of its own and never joins a run (a
  * prompt, a compaction summary). */
@@ -30,7 +43,7 @@ export function standaloneFoldable(
 }
 
 /** A tool call: its fold role changes as it runs, finishes or opens. */
-export function toolFoldable(comp: ToolExecutionComponent): Foldable {
+export function toolFoldable(comp: ToolExecutionComponent, clock: EntryClock): Foldable {
     return {
         kind: "tool",
         handle: comp,
@@ -38,6 +51,33 @@ export function toolFoldable(comp: ToolExecutionComponent): Foldable {
         comp,
         foldStep: () => comp.foldStep(),
         member: () => comp.groupMember(),
+        clock,
+    };
+}
+
+const THOUGHT_MEMBER: GroupMember = { kind: "thought" };
+
+/**
+ * A thought: part of the run of work around it. While it streams it is the
+ * step being worked on, so it stays on screen under the run's header; once
+ * the model moves on it folds into the count. Opened, it keeps its rows.
+ */
+export function thoughtFoldable(comp: AssistantMessageComponent, index: number, getText: () => string): Foldable {
+    const handle = comp.thinkingHandle(index);
+    return {
+        kind: "thinking",
+        handle,
+        getText,
+        comp,
+        contentIndex: index,
+        // A thought with no text yet draws nothing (ThinkingBlock skips it).
+        foldStep: () =>
+            !getText().trim()
+                ? { kind: "silent" }
+                : handle.isExpanded()
+                  ? { kind: "transparent" }
+                  : { kind: "member", running: comp.isThinkingStreaming(index), failed: false, thought: true },
+        member: () => THOUGHT_MEMBER,
     };
 }
 

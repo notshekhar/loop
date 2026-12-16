@@ -3,13 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { renderTranscript } from "./renderTranscript";
 
 /**
- * Which tool calls the transcript folds into one row.
+ * Which thoughts and tool calls the transcript folds into one row.
  *
- * A turn that reads six files puts six rows between the question and the
- * answer, and none of them is what anyone came to read. Runs of finished calls
- * whose individual detail is noise are gathered into a single row that draws as
- * "Read 3 files" and opens on a click — the same fold the terminal's live mode
- * makes, with the same vocabulary (`loopVerbGroup.ts`).
+ * A turn that thinks, reads six files and runs a command puts a dozen rows
+ * between the question and the answer, and none of them is what anyone came to
+ * read. A run — everything between two things the model said — is gathered
+ * into a single row that draws as "Worked for 18s · 2 thoughts, 6 files" and
+ * opens on a click — the same fold the terminal makes, with the same
+ * vocabulary (`loopVerbGroup.ts`).
  *
  * These assert the ROWS, since that is where the fold is decided; the blocks a
  * row expands into stay one per call either way.
@@ -23,6 +24,12 @@ const call = (name: string, input: unknown, id: string) => [
 const running = (name: string, input: unknown, id: string) => [
   { type: "tool-input-start", data: { toolName: name, toolCallId: id } },
   { type: "tool-call", data: { toolCallId: id, toolName: name, input } },
+];
+
+const thought = (text: string) => [
+  { type: "reasoning-start" },
+  { type: "reasoning-delta", data: text },
+  { type: "reasoning-end" },
 ];
 
 const read = (path: string, id: string) => call("read", { path: `/w/project/${path}` }, id);
@@ -83,14 +90,53 @@ describe("folding a run of tool calls", () => {
     expect(await rowSizes(events)).toEqual([3]);
   });
 
-  it("leaves a running call in its own row, in front of the run behind it", async () => {
+  it("counts a running call in the run it belongs to", async () => {
     const events = [
       ...read("a.ts", "1"),
       ...read("b.ts", "2"),
       ...running("read", { path: "/w/project/c.ts" }, "3"),
     ];
-    // Two finished reads folded; the live one still visible on its own.
-    expect(await rowSizes(events, true)).toEqual([2, 1]);
+    // One run; the header keeps the live call on screen under it.
+    expect(await rowSizes(events, true)).toEqual([3]);
+  });
+
+  it("keeps thoughts in the run, in the order they happened", async () => {
+    const events = [
+      ...thought("Where is it read?"),
+      ...read("a.ts", "1"),
+      ...thought("Now the tests."),
+      ...call("bash", { command: "npm test" }, "2"),
+    ];
+    expect(await rowSizes(events)).toEqual([4]);
+  });
+
+  it("breaks the run where the model says something", async () => {
+    const events = [
+      ...read("a.ts", "1"),
+      { type: "text-delta", data: "Found it. Now fixing." },
+      ...read("b.ts", "2"),
+    ];
+    expect(await rowSizes(events)).toEqual([1, 1]);
+  });
+
+  it("does not break the run on a blank answer between calls", async () => {
+    // Models often send a bare newline before a call; it says nothing.
+    const events = [...read("a.ts", "1"), { type: "text-delta", data: "\n" }, ...read("b.ts", "2")];
+    expect(await rowSizes(events)).toEqual([2]);
+  });
+
+  it("marks only the newest run of a working turn as live", async () => {
+    const events = [
+      ...read("a.ts", "1"),
+      { type: "text-delta", data: "Next." },
+      ...read("b.ts", "2"),
+    ];
+    const live = async (running: boolean) =>
+      (await renderTranscript({ events, running })).rows
+        .filter((row) => row.kind === "work")
+        .map((row) => (row.kind === "work" ? row.live === true : false));
+    expect(await live(true)).toEqual([false, true]);
+    expect(await live(false)).toEqual([false, false]);
   });
 
   it("folds the live call in once it lands", async () => {

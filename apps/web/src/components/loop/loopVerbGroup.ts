@@ -1,12 +1,13 @@
 /**
- * Runs of finished tool calls, as one line of English.
+ * Runs of work — thoughts and tool calls between two things the model said —
+ * as one header: `Worked for 18s · 2 thoughts, 3 files, 1 command`.
  *
- * This is a port of `packages/cli/src/interactive/ui/verb-group.ts`, which is
- * what the terminal folds a transcript with: a tool is classified
- * into a KIND, kinds carry a tense-aware verb and a noun, and a run of adjacent
- * calls becomes `Read 2 files, Listed 1 dir`. The web is a second surface for
+ * This is a port of `packages/cli/src/interactive/ui/verb-group.ts` and of the
+ * CLI's fold rules (`transcript-folds.ts`). The web is a second surface for
  * the same transcript and has to agree with the terminal about what a run is
- * called, so the vocabulary is reproduced here rather than reinvented.
+ * and what it is called, so the vocabulary is reproduced here rather than
+ * reinvented. How LONG a run took comes from the transcript itself (each part
+ * carries a `clock`, core `transcript/run-times.ts`), shared with the terminal.
  *
  * Ported rather than imported for the same reason as `loopToolSummary.ts`: the
  * CLI module lives in a tree that reaches for the extension host and the ANSI
@@ -14,158 +15,52 @@
  *
  * KEEP IN SYNC with the CLI module: if loop grows a tool, both need the case.
  * `packages/cli/test/web-port-parity.test.ts` enforces it — it imports both
- * copies and requires them to classify and label every tool identically.
+ * copies and requires them to classify and count every tool identically.
  *
  * The one thing NOT ported is the CLI's `registerToolVerbGroup` seam, which
  * exists for extensions — CLI-side code that cannot run in a browser. A tool
- * registered there classifies by source here instead ("Called 2 extension
- * tools"), so a registration makes the terminal's label more specific than the
- * web's for the same run. Both fold it the same way, so the shape of the
- * transcript still agrees.
+ * registered there classifies by source here instead ("2 extension calls").
  */
 
-/** A kind's grammar: tense-aware verb plus a singular/plural noun. */
+import { loopThinkingOf, loopToolOf, type LoopClock } from "./loopEntry";
+
+/** A kind's grammar: the noun a run counts it by. */
 export interface VerbGroupKind {
-  /** Shown once the calls have finished ("Read"). */
-  readonly past: string;
-  /** Shown while any member is still running ("Reading"). */
-  readonly present: string;
   readonly nounOne: string;
   readonly nounMany: string;
-  /**
-   * Whether a run of these collapses into a header on its own. False keeps the
-   * rows visible; the kind is still used to NAME them inside a header that
-   * hides them for another reason.
-   */
+  /** Whether a call of this kind joins a run at all. False keeps it as its own row. */
   readonly folds: boolean;
 }
 
 const KIND = {
-  file: { past: "Read", present: "Reading", nounOne: "file", nounMany: "files", folds: true },
-  skill: { past: "Read", present: "Reading", nounOne: "skill", nounMany: "skills", folds: true },
-  dir: { past: "Listed", present: "Listing", nounOne: "dir", nounMany: "dirs", folds: true },
-  search: {
-    past: "Searched",
-    present: "Searching",
-    nounOne: "pattern",
-    nounMany: "patterns",
-    folds: true,
-  },
-  web: {
-    past: "Fetched",
-    present: "Fetching",
-    nounOne: "website",
-    nounMany: "websites",
-    folds: true,
-  },
-  memory: {
-    past: "Searched",
-    present: "Searching",
-    nounOne: "memory",
-    nounMany: "memories",
-    folds: true,
-  },
-  subagent: {
-    past: "Ran",
-    present: "Running",
-    nounOne: "subagent",
-    nounMany: "subagents",
-    folds: true,
-  },
-  todo: {
-    past: "Updated",
-    present: "Updating",
-    nounOne: "todo list",
-    nounMany: "todo lists",
-    folds: true,
-  },
-  data: {
-    past: "Queried",
-    present: "Querying",
-    nounOne: "datasource",
-    nounMany: "datasources",
-    folds: true,
-  },
-  artifact: {
-    past: "Created",
-    present: "Creating",
-    nounOne: "artifact",
-    nounMany: "artifacts",
-    folds: true,
-  },
-
-  command: {
-    past: "Ran",
-    present: "Running",
-    nounOne: "command",
-    nounMany: "commands",
-    folds: true,
-  },
-
-  // Code Mode's `code` tool: a script whose own calls draw as their own rows.
-  script: {
-    past: "Ran",
-    present: "Running",
-    nounOne: "script",
-    nounMany: "scripts",
-    folds: true,
-  },
-
-  // Reading or killing a background shell — the noun is the shell, not the
-  // command it is running (that row was already printed when it started).
-  shell: { past: "Checked", present: "Checking", nounOne: "shell", nounMany: "shells", folds: true },
-
-  // Tools we did not write, named by the only thing we reliably know about
-  // them — where they came from. Both fold.
-  mcp: {
-    past: "Called",
-    present: "Calling",
-    nounOne: "MCP tool",
-    nounMany: "MCP tools",
-    folds: true,
-  },
-  extension: {
-    past: "Called",
-    present: "Calling",
-    nounOne: "extension tool",
-    nounMany: "extension tools",
-    folds: true,
-  },
-
-  edit: { past: "Edited", present: "Editing", nounOne: "file", nounMany: "files", folds: true },
-
-  // An ask folds only once it has been ANSWERED, which costs nothing to
-  // arrange: a question still waiting on the user is `isPartial`, and a
-  // running call is never groupable. So `folds: true` here never hides a live
-  // question — it only lets a settled one join the run behind it, the way
-  // every other finished call does, carrying the answer in its receipt.
-  ask: {
-    past: "Asked",
-    present: "Asking",
-    nounOne: "question",
-    nounMany: "questions",
-    folds: true,
-  },
-
-  // A custom UI is something to LOOK at — a table, a chart, the form the user
-  // just filled in. Folded into a count it would be a UI nobody sees.
-  ui: { past: "Showed", present: "Showing", nounOne: "UI", nounMany: "UIs", folds: false },
-
-  // A plan is the exception that stays: unlike a question it is not answered
-  // and done with — it is a document the user goes back and re-reads while the
-  // work proceeds against it. Folding it into a count would hide the one thing
-  // on screen that the rest of the turn is judged against.
-  plan: { past: "Planned", present: "Planning", nounOne: "plan", nounMany: "plans", folds: false },
-  // Thread teams (packages/core/src/teams): what you follow a team by keeps
-  // its own card; the chatter between threads folds like any run.
-  spawn: { past: "Started", present: "Starting", nounOne: "thread team", nounMany: "thread teams", folds: false },
-  wait: { past: "Waited for", present: "Waiting for", nounOne: "the team", nounMany: "the team", folds: false },
-  report: { past: "Reported", present: "Reporting", nounOne: "to the lead", nounMany: "to the lead", folds: false },
-  message: { past: "Messaged", present: "Messaging", nounOne: "teammate", nounMany: "teammates", folds: true },
-  board: { past: "Updated", present: "Updating", nounOne: "team board", nounMany: "team board", folds: true },
-  // The threads tool (core threads/): finding, starting, messaging and reading
-  // other threads. Chatter like team mail, so it folds.
-  thread: { past: "Worked with", present: "Working with", nounOne: "thread", nounMany: "threads", folds: true },
+  file: { nounOne: "file", nounMany: "files", folds: true },
+  skill: { nounOne: "skill", nounMany: "skills", folds: true },
+  dir: { nounOne: "dir", nounMany: "dirs", folds: true },
+  search: { nounOne: "search", nounMany: "searches", folds: true },
+  web: { nounOne: "fetch", nounMany: "fetches", folds: true },
+  memory: { nounOne: "memory lookup", nounMany: "memory lookups", folds: true },
+  subagent: { nounOne: "subagent", nounMany: "subagents", folds: true },
+  data: { nounOne: "query", nounMany: "queries", folds: true },
+  todo: { nounOne: "todo update", nounMany: "todo updates", folds: true },
+  artifact: { nounOne: "artifact", nounMany: "artifacts", folds: true },
+  command: { nounOne: "command", nounMany: "commands", folds: true },
+  script: { nounOne: "script", nounMany: "scripts", folds: true },
+  shell: { nounOne: "shell check", nounMany: "shell checks", folds: true },
+  mcp: { nounOne: "MCP call", nounMany: "MCP calls", folds: true },
+  extension: { nounOne: "extension call", nounMany: "extension calls", folds: true },
+  edit: { nounOne: "edit", nounMany: "edits", folds: true },
+  // A question folds once answered; while it waits it is running, and so
+  // stays on screen under its run's header.
+  ask: { nounOne: "question", nounMany: "questions", folds: true },
+  // Things the user reads rather than skims keep their own rows.
+  ui: { nounOne: "UI", nounMany: "UIs", folds: false },
+  plan: { nounOne: "plan", nounMany: "plans", folds: false },
+  spawn: { nounOne: "thread team", nounMany: "thread teams", folds: false },
+  wait: { nounOne: "team wait", nounMany: "team waits", folds: false },
+  report: { nounOne: "report", nounMany: "reports", folds: false },
+  message: { nounOne: "message", nounMany: "messages", folds: true },
+  board: { nounOne: "board update", nounMany: "board updates", folds: true },
+  thread: { nounOne: "thread call", nounMany: "thread calls", folds: true },
 } as const satisfies Record<string, VerbGroupKind>;
 
 export type VerbGroupKindId = keyof typeof KIND;
@@ -217,7 +112,7 @@ function isMcpToolName(toolName: string): boolean {
   return toolName.includes("__");
 }
 
-/** The kind id for a tool name — see the layering note at the top of the file. */
+/** The kind id for a tool name — see the layering note in the CLI module. */
 export function kindIdOf(toolName: string): VerbGroupKindId {
   const builtin = BUILTIN[toolName];
   if (builtin) return builtin;
@@ -229,44 +124,44 @@ export function kindOf(toolName: string): VerbGroupKind {
   return KIND[kindIdOf(toolName)];
 }
 
-/** Whether a run of this tool collapses into a group header on its own. */
+/** Whether a call of this tool joins a run at all. */
 export function foldsEagerly(toolName: string): boolean {
   return kindOf(toolName).folds;
 }
 
-export interface GroupMember {
-  readonly toolName: string;
-  readonly isError: boolean;
-  readonly isRunning: boolean;
-}
+/** One entry a run counts: a thought, or a tool call. */
+export type GroupMember =
+  | { readonly kind: "thought" }
+  | { readonly kind: "tool"; readonly toolName: string; readonly isError: boolean };
+
+const THOUGHT = { nounOne: "thought", nounMany: "thoughts" } as const;
 
 /**
- * The aggregated header text for a run: one segment per kind in first-seen
- * order, joined with ", ", plus the count of members that failed.
- *
- * Kinds are bucketed rather than tools, so `read` + `skill` read as "Read 2
- * files, Read 1 skill" — two honest segments — while `grep` + `glob` merge into
- * one "Searched 2 patterns".
+ * The counts in a run's header: one segment per kind in first-seen order,
+ * joined with ", " — `2 thoughts, 3 files, 1 command` — plus how many calls
+ * failed.
  */
-export function verbGroupLabel(members: readonly GroupMember[]): {
-  text: string;
-  failed: number;
-} {
-  const running = members.some((member) => member.isRunning);
-  const order: VerbGroupKindId[] = [];
-  const counts = new Map<VerbGroupKindId, number>();
+export function runCountLabel(members: readonly GroupMember[]): { text: string; failed: number } {
+  const order: string[] = [];
+  const counts = new Map<string, { n: number; nounOne: string; nounMany: string }>();
   let failed = 0;
   for (const member of members) {
-    const id = kindIdOf(member.toolName);
-    if (!counts.has(id)) order.push(id);
-    counts.set(id, (counts.get(id) ?? 0) + 1);
-    if (member.isError) failed++;
+    const id = member.kind === "thought" ? "thought" : kindIdOf(member.toolName);
+    const bucket = counts.get(id);
+    if (bucket) bucket.n++;
+    else {
+      order.push(id);
+      counts.set(id, {
+        n: 1,
+        ...(member.kind === "thought" ? THOUGHT : KIND[id as VerbGroupKindId]),
+      });
+    }
+    if (member.kind === "tool" && member.isError) failed++;
   }
   const text = order
     .map((id) => {
-      const kind = KIND[id];
-      const n = counts.get(id) ?? 0;
-      return `${running ? kind.present : kind.past} ${n} ${n === 1 ? kind.nounOne : kind.nounMany}`;
+      const bucket = counts.get(id);
+      return bucket ? `${bucket.n} ${bucket.n === 1 ? bucket.nounOne : bucket.nounMany}` : "";
     })
     .join(", ");
   return { text, failed };
@@ -277,67 +172,106 @@ export interface GroupableTool {
   readonly name: string;
   readonly isError: boolean;
   readonly isPartial: boolean;
+  readonly interrupted?: boolean;
 }
 
-/**
- * Whether a row may be swallowed into a group.
- *
- * A RUNNING call never groups: it is the one row worth watching mid-turn, and
- * "Reading 3 files" would not say which. It joins the header once it lands.
- * The plan surfaces (`plan`, `exit_plan_mode`) never join either — they are
- * approval surfaces that must stay readable, and the timeline routes them to
- * their own card anyway.
- *
- * The last gate is the KIND. Every kind folds — reads, commands, edits,
- * third-party calls — except the surfaces the user has to act on (`ask`,
- * `plan`), which a count would hide.
- */
-export function isGroupableTool(tool: GroupableTool): boolean {
-  return !tool.isPartial && !isPlanSurface(tool.name) && foldsEagerly(tool.name);
+/** Whether a call joins a run: everything but the surfaces the user reads (plan, ui, team rows). */
+export function joinsRun(tool: GroupableTool): boolean {
+  return !isPlanSurface(tool.name) && foldsEagerly(tool.name);
 }
 
-export type ToolRun<T> =
+/** How a work-log item takes part in a run. */
+export type RunItem =
+  | { readonly kind: "tool"; readonly tool: GroupableTool; readonly clock?: LoopClock }
+  | { readonly kind: "thought"; readonly streaming: boolean; readonly clock?: LoopClock };
+
+type LoopCarrier = Parameters<typeof loopToolOf>[0];
+
+/** A work-log entry as a run sees it: a thought, a call, or null for anything else. */
+export function workRunItemOf(entry: LoopCarrier): RunItem | null {
+  const thinking = loopThinkingOf(entry);
+  if (thinking) {
+    // A blank settled thought draws nothing, so it must not count either.
+    if (thinking.text.trim() === "" && !thinking.streaming) return null;
+    return {
+      kind: "thought",
+      streaming: thinking.streaming,
+      ...(thinking.clock ? { clock: thinking.clock } : {}),
+    };
+  }
+  const tool = loopToolOf(entry);
+  return tool ? { kind: "tool", tool, ...(tool.clock ? { clock: tool.clock } : {}) } : null;
+}
+
+/** Whether a work-log entry joins a run rather than breaking it. */
+export function joinsWorkRun(entry: LoopCarrier): boolean {
+  const item = workRunItemOf(entry);
+  return item !== null && (item.kind === "thought" || joinsRun(item.tool));
+}
+
+export type WorkRun<T> =
   | { readonly kind: "single"; readonly item: T }
   | {
       readonly kind: "group";
       readonly items: readonly T[];
-      readonly label: string;
+      /** The items still running (or cut off) — what a closed group shows under its header. */
+      readonly shown: readonly T[];
+      /** Every member's clock, for the header's elapsed time. */
+      readonly clocks: readonly LoopClock[];
+      /** Whether a member is still running. */
+      readonly running: boolean;
+      readonly counts: string;
       readonly failed: number;
     };
 
 /**
- * Fold a list of work-log items into runs, in order.
+ * Fold a list of work-log items into runs, in order — the terminal's rule:
+ * thoughts and calls between two answers are one run; a run folds once it
+ * holds a call (a lone thought keeps its own row); a call or thought still
+ * running is counted AND stays on screen under the header.
  *
- * One member is enough to fold, as in the terminal (grok's `RunScan::folds`):
- * "Read 1 file" is already tighter than the row it replaces, and folding from
- * the first call means a second one joins an existing header instead of the
- * row visibly collapsing under the reader.
+ * Use `workRunItemOf` as `runItemOf` for the work log.
  *
- * `toolOf` returns null for an item that is not a loop tool call (an approval,
- * a hook line, a compaction) — those break a run, because a header that
- * swallowed them would be describing calls that are not there.
+ * `runItemOf` returns null for anything that is not a thought or a joining
+ * call (an approval, a hook line, a plan) — those break a run, because a
+ * header that swallowed them would be describing work that is not there.
  */
-export function groupToolRuns<T>(
+export function groupWorkRuns<T>(
   items: readonly T[],
-  toolOf: (item: T) => GroupableTool | null,
-): Array<ToolRun<T>> {
-  const runs: Array<ToolRun<T>> = [];
-  let open: T[] = [];
-  let members: GroupMember[] = [];
+  runItemOf: (item: T) => RunItem | null,
+): Array<WorkRun<T>> {
+  const runs: Array<WorkRun<T>> = [];
+  let open: { item: T; run: RunItem }[] = [];
 
   const close = (): void => {
     if (open.length === 0) return;
-    const { text, failed } = verbGroupLabel(members);
-    runs.push({ kind: "group", items: open, label: text, failed });
+    if (open.some(({ run }) => run.kind === "tool")) {
+      const { text, failed } = runCountLabel(
+        open.map(({ run }) =>
+          run.kind === "thought"
+            ? { kind: "thought" as const }
+            : { kind: "tool" as const, toolName: run.tool.name, isError: run.tool.isError },
+        ),
+      );
+      runs.push({
+        kind: "group",
+        items: open.map(({ item }) => item),
+        shown: open.filter(({ run }) => showsUnderHeader(run)).map(({ item }) => item),
+        clocks: open.flatMap(({ run }) => (run.clock ? [run.clock] : [])),
+        running: open.some(({ run }) => isRunning(run)),
+        counts: text,
+        failed,
+      });
+    } else {
+      for (const { item } of open) runs.push({ kind: "single", item });
+    }
     open = [];
-    members = [];
   };
 
   for (const item of items) {
-    const tool = toolOf(item);
-    if (tool && isGroupableTool(tool)) {
-      open.push(item);
-      members.push({ toolName: tool.name, isError: tool.isError, isRunning: tool.isPartial });
+    const run = runItemOf(item);
+    if (run && (run.kind === "thought" || joinsRun(run.tool))) {
+      open.push({ item, run });
       continue;
     }
     close();
@@ -345,4 +279,31 @@ export function groupToolRuns<T>(
   }
   close();
   return runs;
+}
+
+function isRunning(run: RunItem): boolean {
+  return run.kind === "thought" ? run.streaming : run.tool.isPartial;
+}
+
+/** A call cut off by the turn ending stays visible too — the terminal shows it the same way. */
+function showsUnderHeader(run: RunItem): boolean {
+  return isRunning(run) || (run.kind === "tool" && run.tool.interrupted === true);
+}
+
+/** Whole seconds: `18s`, `1m05s` — the CLI's `formatTaskDuration`. */
+function formatRunDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`;
+}
+
+/**
+ * A run's title — `Working for 12s` while the turn is on it, `Worked for 18s`
+ * once it is done, and just the verb when its times were never recorded.
+ * Mirrors `runTitle` in the CLI's `blocks/tool-group.ts`.
+ */
+export function runTitle(working: boolean, elapsedMs: number | undefined): string {
+  const verb = working ? "Working" : "Worked";
+  if (elapsedMs === undefined) return verb;
+  return `${verb} for ${elapsedMs < 1000 ? "<1s" : formatRunDuration(elapsedMs)}`;
 }

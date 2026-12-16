@@ -1,7 +1,7 @@
 import { type Component, Container, logRenderError, truncateToWidth } from "@notshekhar/loop-tui";
 import { theme } from "../../ui/theme";
 import { renderToolGroup } from "../../ui/blocks/tool-group";
-import { AssistantMessageComponent, markSelectedLines } from "../../ui/messages";
+import { AssistantMessageComponent, isBlankRow, markSelectedLines } from "../../ui/messages";
 import { ToolExecutionComponent } from "../../ui/tool-execution";
 import type { FoldSpan } from "../../transcript-folds";
 import type { FoldView } from "../transcript-fold-view";
@@ -51,6 +51,20 @@ function failedToDraw(where: string, width: number, error: unknown): string[] {
     return [truncateToWidth(theme.fg("error", ` ⚠ could not draw this ${where}: ${message}`), width)];
 }
 
+/** OSC 133 shell-integration marks (messages.ts) — terminals jump between
+ * messages by them, so a line that is not drawn hands its marks on. */
+const ZONE_MARK = /\x1b\]133;[A-Z]\x07/g;
+
+const zoneMarksIn = (lines: readonly string[]): string => lines.map((l) => l.match(ZONE_MARK)?.join("") ?? "").join("");
+
+/** An entry's rows without the blank line it opens its block with — for rows
+ * that sit tight inside a run, under its header. */
+function withoutLeadingBlank(lines: readonly string[]): { lines: readonly string[]; marks: string } {
+    const first = lines[0];
+    if (first === undefined || !isBlankRow(first)) return { lines, marks: "" };
+    return { lines: lines.slice(1), marks: zoneMarksIn([first]) };
+}
+
 /**
  * Full transcript render with per-entry line ranges — the basis for
  * click-to-select and for scrolling the selection into view.
@@ -68,6 +82,8 @@ export function renderTranscript(root: Container, width: number, input: Transcri
 class TranscriptPainter {
     private readonly lines: string[] = [];
     private readonly index: FoldableIndex;
+    /** Zone marks from lines that were not drawn, for the next line that is. */
+    private carriedMarks = "";
 
     constructor(
         private readonly width: number,
@@ -118,7 +134,9 @@ class TranscriptPainter {
             const blockLines = sub.lines.slice(b.start, b.end + 1);
             const fIdx = byIndex.get(b.contentIndex);
             if (fIdx === undefined) this.append(blockLines);
-            else this.push(fIdx, blockLines);
+            else if (!this.place(fIdx, true, (tight) => (tight ? this.tighten(blockLines) : blockLines))) {
+                this.carriedMarks += zoneMarksIn(blockLines);
+            }
             cursor = b.end + 1;
         }
         this.append(sub.lines.slice(cursor));
@@ -136,27 +154,40 @@ class TranscriptPainter {
         );
     }
 
-    /**
-     * A tool call, drawn under its fold role: not at all while a closed run
-     * hides it; as the run's header — alone while the run is closed, above
-     * its own rows once it is open; or simply as itself.
-     */
     private pushTool(fIdx: number, call: ToolExecutionComponent): void {
         const { width } = this;
-        const role = this.input.view.roleOf(this.input.foldables[fIdx]);
-        if (role.kind === "hidden") return;
+        this.place(fIdx, call.leadsWithGap(), (tight) =>
+            drawSafely("tool call", width, () => (tight ? call.renderBelowHeader(width) : call.render(width))),
+        );
+    }
+
+    /**
+     * A thought or a call, drawn under its fold role: not at all while a
+     * closed run hides it; as the run's header — with its own rows under it
+     * when the run is open, it is opened, or it is the step still running; or
+     * as itself. Inside a run its rows sit tight (`draw(true)`): the header
+     * opened the block, so nothing in the run opens one of its own. False when
+     * hidden.
+     */
+    private place(fIdx: number, headerLeads: boolean, draw: (tight: boolean) => readonly string[]): boolean {
+        const { view, foldables } = this.input;
+        const entry = foldables[fIdx];
+        const role = view.roleOf(entry);
+        if (role.kind === "hidden") return false;
         if (role.kind === "self") {
-            this.push(
-                fIdx,
-                drawSafely("tool call", width, () => call.render(width)),
-            );
-            return;
+            this.push(fIdx, draw(view.spanContaining(entry) !== null));
+            return true;
         }
-        const header = drawSafely("fold header", width, () => this.foldHeader(role.span, call.leadsWithGap()));
-        // Open, the header has already opened the block, so the row under
-        // it is drawn without a blank line of its own.
-        const below = role.span.open ? drawSafely("tool call", width, () => call.renderBelowHeader(width)) : [];
-        this.push(fIdx, [...header, ...below]);
+        const header = drawSafely("fold header", this.width, () => this.foldHeader(role.span, headerLeads));
+        this.push(fIdx, [...header, ...(role.showsSelf ? draw(true) : [])]);
+        return true;
+    }
+
+    /** A block's rows without their opening blank, its zone marks kept. */
+    private tighten(lines: readonly string[]): readonly string[] {
+        const tight = withoutLeadingBlank(lines);
+        this.carriedMarks += tight.marks;
+        return tight.lines;
     }
 
     /** A fold's header row, marked when its entry is the selection. */
@@ -166,16 +197,19 @@ class TranscriptPainter {
         const selected = selectedEntry !== null && selectedEntry === view.headerEntry(span);
         const lines = renderToolGroup(
             {
-                label: header.label,
+                working: header.working,
+                elapsedMs: header.elapsedMs,
+                counts: header.counts,
                 failed: header.failed,
-                running: header.running,
                 selected,
                 expanded: header.open,
                 lead,
             },
             { width: this.width, theme },
         );
-        return selected ? markSelectedLines(lines) : lines;
+        if (!selected) return lines;
+        // The bar marks the header row, not the gap that opens its block.
+        return lead ? [lines[0]!, ...markSelectedLines(lines.slice(1))] : markSelectedLines(lines);
     }
 
     /** Append an entry's lines, recording which lines are that entry's. */
@@ -186,6 +220,9 @@ class TranscriptPainter {
     }
 
     private append(lines: readonly string[]): void {
-        for (const l of lines) this.lines.push(l);
+        for (const l of lines) {
+            this.lines.push(this.carriedMarks + l);
+            this.carriedMarks = "";
+        }
     }
 }

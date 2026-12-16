@@ -24,7 +24,7 @@ import type { TUI } from "@notshekhar/loop-tui";
  * - 2026-09-23: folding became grok's fold pass (transcript-folds.ts), with
  *   loop's own rule that every kind folds once finished. One snapshot moved:
  *   a fold is ONE header row — the member table that used to hang under
- *   "Read 3 files" (and "Ran 1 command") is gone. No other byte changed.
+ *   "3 files" (and "1 command") is gone. No other byte changed.
  */
 // Pin the color pipeline before the theme module reads COLORTERM.
 process.env.COLORTERM = "truecolor";
@@ -226,12 +226,16 @@ describe("special message boxes", () => {
 });
 
 describe("chat history end-to-end", () => {
+    // A run's header says how long it worked: the live path stamps entries
+    // with the frozen Date.now(), and the calls below say when they finished.
+    const T0 = FIXED_NOW;
+
     test("a small conversation renders stably", () => {
         const h = new ChatHistory(tui, CWD);
         h.addUser("run the tests");
         h.appendAssistantDelta("Running them now.", "anthropic", "claude");
         h.addToolCall("bash", "c1", { command: "bun test" });
-        h.addToolResult("c1", "12 pass");
+        h.addToolResult("c1", "12 pass", false, T0 + 4000);
         h.appendAssistantDelta("All green.", "anthropic", "claude");
         h.finishAssistant();
         h.addSystem("model switched");
@@ -271,7 +275,7 @@ describe("chat history end-to-end", () => {
         h.addUser("read the auth files");
         for (const [i, path] of ["/repo/src/login.ts", "/repo/src/token.ts", "/repo/src/session.ts"].entries()) {
             h.addToolCall("read", `r${i}`, { path });
-            h.addToolResult(`r${i}`, "const x = 1;\nexport default x;");
+            h.addToolResult(`r${i}`, "const x = 1;\nexport default x;", false, T0 + 1500 * (i + 1));
         }
         expect(h.render(W)).toMatchSnapshot();
     });

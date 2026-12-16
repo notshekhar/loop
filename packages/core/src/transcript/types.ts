@@ -15,10 +15,18 @@
 /** What a part is doing right now; `done` once its turn closes it. */
 export type PartState = "streaming" | "done";
 
+/** When one entry of a run of work started and stopped (run-times.ts). Either may be unknown. */
+export interface EntryClock {
+    start?: number;
+    end?: number;
+}
+
 export interface TextPart {
     readonly type: "text";
     text: string;
     state: PartState;
+    /** Epoch ms the text was last written — where the run of work after it starts its clock. */
+    writtenAt?: number;
 }
 
 export interface ReasoningPart {
@@ -29,6 +37,8 @@ export interface ReasoningPart {
     durationMs?: number;
     /** Epoch ms the block began — live only, for a running timer. */
     startedAt?: number;
+    /** Its place in its run's "Worked for 18s" (run-times.ts). */
+    clock?: EntryClock;
 }
 
 /** A tool call's life, in the AI SDK's own words. */
@@ -70,6 +80,8 @@ export interface ToolPart {
     output?: unknown;
     errorText?: string;
     subagent?: SubagentRun;
+    /** Its place in its run's "Worked for 18s" (run-times.ts). */
+    clock?: EntryClock;
 }
 
 export interface FilePart {

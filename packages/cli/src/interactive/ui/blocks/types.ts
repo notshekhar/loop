@@ -73,15 +73,16 @@ export interface ToolBlockState {
     finishedAt?: number;
 }
 
-/** A fold's header row: a verb run (`◈ Read 3 files`) or the "N more" that
- * stands in for the oldest rows of a long stretch. */
+/** A fold's header row: a run of work (`◈ Worked for 18s · 2 thoughts, 3 files`). */
 export interface ToolGroupState {
-    /** What the fold covers, in the verb-group vocabulary. */
-    label: string;
+    /** The run is still going — "Working for", and a live glyph. */
+    working: boolean;
+    /** How long it took so far; undefined when never recorded ("Worked"). */
+    elapsedMs: number | undefined;
+    /** What the run covers: `2 thoughts, 3 files`. */
+    counts: string;
     /** How many of the calls it covers failed. */
     failed: number;
-    /** Any covered call still running — present tense, and a live glyph. */
-    running: boolean;
     /** The header is the current selection. */
     selected: boolean;
     /** The fold is open: its rows render in full under this header. */

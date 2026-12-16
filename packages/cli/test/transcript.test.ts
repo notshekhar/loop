@@ -238,7 +238,7 @@ describe("noir mode rendering", () => {
         const t2 = plain.findIndex((l) => l.includes("◆ bash echo b"));
         // The open run's header sits directly above its first row, with one
         // blank line between the text and the header — the block opens once.
-        expect(plain[t1 - 1]).toContain("Ran 2 commands");
+        expect(plain[t1 - 1]).toContain("2 commands");
         expect(plain[t1 - 2].trim()).toBe("");
         // consecutive tool rows stay adjacent — each call is its row, its
         // receipt and its peek, and no blank opens up between the two calls
@@ -376,7 +376,7 @@ describe("noir mode rendering", () => {
         // selecting must not shift the layout
         expect(lines.length).toBe(unselectedHeight);
         const plain = lines.map(strip);
-        const row = plain.findIndex((l) => l.includes("Ran 1 command"));
+        const row = plain.findIndex((l) => l.includes("1 command"));
         expect(row).toBeGreaterThan(-1);
         expect(plain[row].trimStart().startsWith("▌")).toBe(true);
         h.clearSelection();
@@ -458,7 +458,7 @@ describe("noir mode rendering", () => {
             h.addToolResult(`c${i}`, String(i));
         }
         const out = h.render(W).map(strip).join("\n");
-        expect(out).toContain("◈ Ran 20 commands");
+        expect(out).toContain("· 20 commands");
         expect(out).not.toContain("echo 0");
     });
 
@@ -488,7 +488,7 @@ describe("noir mode rendering", () => {
         expect(intro - thought).toBe(2);
         // The two finished calls fold into one header row, with a single
         // blank before the block.
-        const g = plain.findIndex((l) => l.includes("Ran 2 commands"));
+        const g = plain.findIndex((l) => l.includes("2 commands"));
         expect(g).toBeGreaterThan(-1);
         expect(plain[g - 1]).toBe("");
     });
@@ -526,7 +526,7 @@ describe("noir mode rendering", () => {
         const text = plain.findIndex((l) => l.includes("Fanning out subagents."));
         // The finished subagent folds into its verb group, so the row to find
         // is the group header rather than the call's own.
-        const task = plain.findIndex((l) => l.includes("Ran 1 subagent"));
+        const task = plain.findIndex((l) => l.includes("1 subagent"));
         expect(text).toBeGreaterThan(-1);
         expect(task).toBeGreaterThan(text); // text first, task boxes after — like live
     });

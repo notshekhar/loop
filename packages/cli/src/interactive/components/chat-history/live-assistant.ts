@@ -1,5 +1,5 @@
 import { AssistantMessageComponent } from "../../ui/messages";
-import { type Foldable, NEVER_FOLDS } from "./foldables";
+import { answerFoldStep, type Foldable, thoughtFoldable } from "./foldables";
 
 export interface PiAssistantMessage {
     role: "assistant";
@@ -85,7 +85,7 @@ export class LiveAssistant {
                 getText: () => entry.text,
                 comp,
                 contentIndex: msg.content.length - 1,
-                foldStep: NEVER_FOLDS,
+                foldStep: answerFoldStep(() => entry.text),
             };
         }
         comp.updateContent(msg);
@@ -108,18 +108,7 @@ export class LiveAssistant {
             // wall clock instead.
             if (durationMs !== undefined) comp.setThinkingDuration(index, durationMs);
             else comp.noteThinkingStart(index);
-            added = {
-                kind: "thinking",
-                handle: comp.thinkingHandle(index),
-                getText: () => entry.thinking,
-                comp,
-                contentIndex: index,
-                // A thought is never folded into a run of tool calls: it is the
-                // model's reasoning, not one of its actions, and it always keeps
-                // its own row. It ends any run around it (grok folds finished
-                // thoughts into runs; loop deliberately does not).
-                foldStep: NEVER_FOLDS,
-            };
+            added = thoughtFoldable(comp, index, () => entry.thinking);
         }
         comp.updateContent(msg);
         return added;

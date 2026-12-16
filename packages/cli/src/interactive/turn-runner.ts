@@ -289,6 +289,7 @@ export function createTurnRunner(state: AppState, deps: AppDeps, ctx: CommandCon
 
         const { provider: turnProvider } = parseModelId(state.modelId);
         history.ensureAssistant(turnProvider, state.modelId);
+        history.beginTurn();
         const emitter = asTurnEmitter(new EventEmitter());
         const subagentStream = createSubagentStream(history, tui);
         // Every turn closes with ONE line saying how it went — grok's
@@ -394,6 +395,7 @@ export function createTurnRunner(state: AppState, deps: AppDeps, ctx: CommandCon
             deps.live.feed?.setRunning(activeSession.id, false);
             subagentStream.dispose();
             history.finishAssistant();
+            history.endTurn();
             // Aborted mid-flight: still-pending tool boxes would show a
             // running state forever — freeze them as "interrupted".
             if (turnSignal.aborted) history.markPendingToolsInterrupted();

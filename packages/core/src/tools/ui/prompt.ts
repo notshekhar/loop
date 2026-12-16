@@ -78,7 +78,19 @@ DESIGN — make it look like a polished dashboard, not a form dump:
 - Records: a Table with a status glyph first in the status column — "● Ready", "◐ Building", "○ Queued", "✕ Failed".
 - Separate sections with gap 1 and a bold Text title, not borders; use at most one bordered Stack, around the whole thing if at all.
 - Put two sections side by side with a horizontal Stack when each is narrow (a chart beside a column of Meters).
-- Every number must be real — get it with your tools first. Never invent data to fill a UI.`;
+- Every number must be real — get it with your tools first. Never invent data to fill a UI.
+
+ANIMATION — a spec can move. Add "animate" beside "root"/"state"/"elements"; it writes values into state over time and elements read them with $state / $template / $cond like any other state:
+"animate": {
+  "fps": 15,
+  "tweens": [ { "path": "/load", "from": 0, "to": 0.72, "ms": 1200, "ease": "out", "repeat": "once" } ],
+  "cycles": [ { "path": "/spin", "values": ["◐", "◓", "◑", "◒"], "ms": 120 } ]
+}
+- A tween moves a number from "from" to "to" over "ms" (also an array of numbers, element by element — e.g. a Chart's or Sparkline's data growing in). ease: linear | in | out | inOut (default). repeat: once (default) | loop | bounce. Optional "delay" (ms) staggers tracks; "round" sets decimal places (default 3, 0 for whole numbers).
+- A cycle steps through "values" (any JSON: glyphs, labels, whole arrays as keyframes), "ms" per value; repeat: loop (default) | once.
+- Seed every animated path in "state" with its first value. Read it with { "$state": "/load" } (a Meter value, Canvas coordinates, Chart data) or inside text with { "$template": "Loading \${/load}" }.
+- When a Chart's or Sparkline's data animates, set its "min" and "max" to the final range — otherwise the axis rescales every frame and the growth cannot be seen.
+- Use motion to explain or to show something live: a meter filling to its real value, a bar chart growing in, a pulse on a status, a progress walkthrough. Values still must be real. The terminal plays at most 10 fps and stops after a minute; the desktop plays smoothly while the UI is on screen.`;
 
 let cached: string | undefined;
 

@@ -34,6 +34,10 @@ export const uiInputSchema = z.object({
             elements: z
                 .record(z.string(), z.record(z.string(), z.unknown()))
                 .describe("Flat map of element id → { type, props, children, on?, visible?, repeat?, watch? }"),
+            animate: z
+                .record(z.string(), z.unknown())
+                .optional()
+                .describe("Motion: { tweens?, cycles?, fps? } that move state values over time — see ANIMATION"),
         })
         .describe("The json-render spec to draw"),
 });

@@ -1181,6 +1181,76 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(loop-mob
   --terminal-selection: color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
+/* Cursor Dark — Cursor's own dark theme as the owner's Zed draws it
+   (zed "cursor" extension + settings overrides): #141414 panels, a #181818
+   editor plane, bright #F0F0F0 text, white-alpha hover/selection washes, a
+   faint focus ring instead of a blue one, and Cursor's git colours. Code and
+   terminal colours live in src/themes/cursorDark.ts. */
+html.dark.palette-cursor-dark {
+  --background: #141414;
+  --foreground: #f0f0f0;
+  --card: #181818;
+  --popover: #1c1c1c;
+  --primary: #81a1c1;
+  --primary-foreground: #141414;
+  --secondary: rgb(240 240 240 / 7%);
+  --muted: rgb(240 240 240 / 5%);
+  --muted-foreground: rgb(240 240 240 / 60%);
+  --accent: rgb(240 240 240 / 12%);
+  --accent-foreground: #f0f0f0;
+  --border: rgb(255 255 255 / 5%);
+  --input: rgb(240 240 240 / 15%);
+  --ring: rgb(240 240 240 / 26%);
+  --destructive: #fc6b83;
+  --destructive-foreground: #fc6b83;
+  --info: #88c0d0;
+  --info-foreground: #88c0d0;
+  --success: #70b489;
+  --success-foreground: #70b489;
+  --warning: #f1b467;
+  --warning-foreground: #f1b467;
+  --chip-blue: rgb(129 161 193 / 16%);
+  --chip-blue-foreground: #81a1c1;
+  --chip-orange: rgb(241 180 103 / 14%);
+  --chip-orange-foreground: #f1b467;
+  --chip-red: rgb(252 107 131 / 14%);
+  --chip-red-foreground: #fc6b83;
+  --chip-green: rgb(112 180 137 / 14%);
+  --chip-green-foreground: #70b489;
+  --chip-violet: rgb(170 160 250 / 14%);
+  --chip-violet-foreground: #aaa0fa;
+  --chip-neutral: rgb(240 240 240 / 7%);
+  --chip-neutral-foreground: rgb(240 240 240 / 74%);
+  --app-scrollbar-thumb: rgb(64 64 64 / 60%);
+  --app-scrollbar-thumb-hover: rgb(96 96 96 / 70%);
+  --app-frame-border: rgb(255 255 255 / 5%);
+  --app-frame-divider: rgb(255 255 255 / 5%);
+  --app-rail-item-hover: rgb(240 240 240 / 7%);
+  --app-rail-item-active: rgb(240 240 240 / 12%);
+}
+
+/* The sidebar is Zed's project panel: the #141414 plane with Cursor's
+   list.hoverBackground / activeSelectionBackground washes. */
+html.dark.palette-cursor-dark [data-sidebar-version="v1"],
+html.dark.palette-cursor-dark [data-sidebar-version="v2"] {
+  --background: #141414;
+  --foreground: #f0f0f0;
+  --card: #141414;
+  --accent: rgb(240 240 240 / 7%);
+  --muted: rgb(240 240 240 / 5%);
+  --muted-foreground: rgb(240 240 240 / 60%);
+  --border: rgb(255 255 255 / 5%);
+  --sidebar-row-hover: rgb(240 240 240 / 7%);
+  --sidebar-row-active: rgb(240 240 240 / 12%);
+  --sidebar-row-selected: rgb(240 240 240 / 12%);
+}
+
+/* Zed's terminal sits on the panel plane, with the editor's #303030 selection. */
+html.dark.palette-cursor-dark .thread-terminal-drawer {
+  --background: #141414;
+  --terminal-selection: rgb(240 240 240 / 16%);
+}
+
 body {
   font-family:
     "DM Sans Variable",
@@ -1981,86 +2051,23 @@ label:has(> select#reasoning-effort) select {
 }
 
 /*
- * Generating indicator (components/chat/GeneratingIndicator.tsx): a comet
- * running loop's ∞ mark, a light band across the label, and a verb that slides
- * in when it changes. One hue — the brand blue of the `loop_` caret — from a
- * faint trail to a bright head; reduced motion leaves a still mark and plain
- * text.
+ * Generating indicator (components/chat/GeneratingIndicator.tsx): a glyph that
+ * blooms from a dot into a star and back (frames swapped in JS), a light band
+ * across the label, and a verb that slides in when it changes. Reduced motion
+ * leaves a still star and plain text.
  */
-.loop-gen-mark {
-  --loop-gen-trail: oklch(0.62 0.17 264);
-  --loop-gen-body: oklch(0.55 0.2 264);
-  --loop-gen-head: oklch(0.49 0.22 264);
-  color: var(--muted-foreground);
-  /* A still glow: an animated filter repaints the mark every frame, and was
-     the single most expensive thing on screen while an agent worked. */
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--loop-gen-body) 45%, transparent));
+.loop-glyph {
+  display: inline-flex;
+  width: 1em;
+  flex-shrink: 0;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  color: oklch(0.55 0.2 264);
 }
 
-.dark .loop-gen-mark {
-  --loop-gen-trail: oklch(0.6 0.15 264);
-  --loop-gen-body: oklch(0.74 0.13 264);
-  --loop-gen-head: oklch(0.95 0.035 264);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--loop-gen-body) 55%, transparent));
-}
-
-.loop-gen-mark path {
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.loop-gen-track {
-  stroke: currentColor;
-  stroke-width: 1.4;
-  opacity: 0.14;
-}
-
-/* Three strokes on one clock. Each dash is `--len` long and runs `--lag`
-   behind the head (lag = len − the head's 7), so every one of them ends on
-   the head's tip and the tail tapers out behind it. In px because a unitless
-   calc() is not a valid dash length; with pathLength=100, px are path units.
-
-   Stepped, not linear: a dash offset cannot run on the compositor, so every
-   frame is a repaint — 120 a second on a ProMotion display. 45 steps over
-   1.8s is 25fps: smooth to the eye at this size, a fifth of the repaints. */
-.loop-gen-trail,
-.loop-gen-tail,
-.loop-gen-comet {
-  stroke-dasharray: var(--len) calc(100px - var(--len));
-  stroke-dashoffset: var(--lag);
-  animation: loop-gen-run 1.8s steps(45) infinite;
-}
-
-.loop-gen-trail {
-  --len: 46px;
-  --lag: 39px;
-  stroke: var(--loop-gen-trail);
-  stroke-width: 1.4;
-  opacity: 0.28;
-}
-
-.loop-gen-tail {
-  --len: 22px;
-  --lag: 15px;
-  stroke: var(--loop-gen-body);
-  stroke-width: 1.7;
-  opacity: 0.65;
-}
-
-.loop-gen-comet {
-  --len: 7px;
-  --lag: 0px;
-  stroke: var(--loop-gen-head);
-  stroke-width: 2.1;
-}
-
-@keyframes loop-gen-run {
-  from {
-    stroke-dashoffset: calc(100px + var(--lag));
-  }
-  to {
-    stroke-dashoffset: var(--lag);
-  }
+.dark .loop-glyph {
+  color: oklch(0.8 0.12 264);
 }
 
 .loop-gen-shimmer {
@@ -2109,10 +2116,6 @@ label:has(> select#reasoning-effort) select {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loop-gen-mark,
-  .loop-gen-comet,
-  .loop-gen-tail,
-  .loop-gen-trail,
   .loop-gen-verb {
     animation: none;
   }
@@ -2131,9 +2134,6 @@ label:has(> select#reasoning-effort) select {
  */
 :root[data-window-inactive]
   :is(
-    .loop-gen-comet,
-    .loop-gen-tail,
-    .loop-gen-trail,
     .loop-gen-shimmer,
     .loop-gen-verb,
     .ultrathink-chroma,

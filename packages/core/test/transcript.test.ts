@@ -40,7 +40,12 @@ function settled(transcript: Transcript): unknown {
         id: message.id,
         role: message.role,
         parts: message.parts.map((part) => {
-            const { startedAt: _s, inputText: _i, durationMs: _d, ...rest } = part as Record<string, unknown>;
+            // Times are when it happened, which a replay and a live stream
+            // stamp differently; what is compared is the shape.
+            const { startedAt: _s, inputText: _i, durationMs: _d, clock: _c, writtenAt: _w, ...rest } = part as Record<
+                string,
+                unknown
+            >;
             return rest;
         }),
     }));

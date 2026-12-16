@@ -19,13 +19,13 @@ import {
 } from "./tool-summary";
 import { formatToolReceipt, toolPeek, type ToolPeek } from "./tool-receipt";
 import { renderTool } from "./blocks/tool-row";
-import { EXPAND_HINT, TOOL_BULLET } from "./blocks/shared";
+import { EXPAND_HINT, formatTaskDuration, TOOL_BULLET } from "./blocks/shared";
 import { peekLines as detailPeekLines } from "./tool-detail";
 import type { ToolBlockState } from "./blocks/types";
 import type { RunStep } from "../transcript-folds";
 import { markSelectedLines } from "./messages";
 import { fitAroundTail } from "./fit";
-import { foldsEagerly, foldsWhileRunning, isPlanSurface, type GroupMember } from "./verb-group";
+import { foldsEagerly, isPlanSurface, type GroupMember } from "./verb-group";
 /** Live-streaming preview cap in EXPANDED mode. Highlighting runs on every
  * flush while input streams — unbounded, a large file made a single frame
  * expensive enough to freeze the box. The full content still renders once
@@ -55,12 +55,7 @@ export interface TaskStatsLike {
     usd?: number;
 }
 
-/** `41s` under a minute, `2m05s` beyond — compact enough for a title line. */
-export function formatTaskDuration(ms: number): string {
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return `${s}s`;
-    return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
-}
+export { formatTaskDuration };
 
 export class ToolExecutionComponent extends Container {
     private box: Box;
@@ -153,29 +148,24 @@ export class ToolExecutionComponent extends Container {
     /**
      * How this call takes part in a run right now (see transcript-folds.ts).
      *
-     * - Collapsed and finished, it is a MEMBER: it joins the header in front
-     *   of it ("Read 3 files, Ran 2 commands").
-     * - Running, a call that only LOOKS is a member too — it folds live, the
-     *   header counting it as it lands. One that ACTS (a command, an edit)
-     *   keeps its own row until it finishes, because its live output is what
-     *   you are watching; meanwhile it is transparent.
+     * - Collapsed, it is a MEMBER: it joins the header in front of it. While
+     *   it runs it stays on screen under that header, so a command's output
+     *   can be watched; finished, it folds into the count.
      * - OPENED, or INTERRUPTED (no result to fold into a count, and "finished,
      *   returned nothing" would be a lie), it keeps its own rows — transparent:
      *   it neither joins nor splits the run.
-     * - A plan never folds: it is the document the rest of the turn is judged
-     *   against.
+     * - A plan, a UI or a team row never folds (verb-group's `folds`).
      */
     foldStep(): RunStep {
         if (isPlanSurface(this.toolName) || !foldsEagerly(this.toolName)) return { kind: "break" };
-        const watching = this.isPartial && !foldsWhileRunning(this.toolName);
-        if (this.interrupted || this.expanded || watching) return { kind: "transparent" };
+        if (this.interrupted || this.expanded) return { kind: "transparent" };
         const failed = !this.isPartial && (this.result?.isError ?? false);
         return { kind: "member", running: this.isPartial, failed };
     }
 
-    /** What this call adds to a fold header's label. */
+    /** What this call adds to a fold header's counts. */
     groupMember(): GroupMember {
-        return { toolName: this.toolName, isError: this.result?.isError ?? false, isRunning: this.isPartial };
+        return { kind: "tool", toolName: this.toolName, isError: this.result?.isError ?? false };
     }
 
     /** Selection highlight for the ctrl+up/down block navigation. */

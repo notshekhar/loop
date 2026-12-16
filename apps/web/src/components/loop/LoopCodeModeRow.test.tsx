@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { LoopToolRow } from "./LoopToolRow";
 import { formatToolArgs } from "./loopToolSummary";
-import { verbGroupLabel } from "./loopVerbGroup";
+import { runCountLabel } from "./loopVerbGroup";
 
 const SCRIPT = [
   "// tidy the notes",
@@ -34,12 +34,12 @@ describe("a Code Mode call", () => {
   });
 
   it("folds into a run as a script beside the calls it made", () => {
-    const { text } = verbGroupLabel([
-      { toolName: "code", isError: false, isRunning: false },
-      { toolName: "read", isError: false, isRunning: false },
-      { toolName: "write", isError: false, isRunning: false },
+    const { text } = runCountLabel([
+      { kind: "tool", toolName: "code", isError: false },
+      { kind: "tool", toolName: "read", isError: false },
+      { kind: "tool", toolName: "write", isError: false },
     ]);
-    expect(text).toBe("Ran 1 script, Read 1 file, Edited 1 file");
+    expect(text).toBe("1 script, 1 file, 1 edit");
   });
 
   it("keeps the script folded away until the row is opened, and can always be opened", () => {

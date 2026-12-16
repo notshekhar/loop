@@ -58,7 +58,7 @@ import { LoopToolGroupRow } from "../loop/LoopToolGroupRow";
 import { LoopToolRow } from "../loop/LoopToolRow";
 import { isLoopUiCall, LoopUiRow } from "../loop/ui/LoopUiRow";
 import { LoopTeamCard } from "../loop/LoopTeam";
-import { groupToolRuns } from "../loop/loopVerbGroup";
+import { groupWorkRuns, workRunItemOf } from "../loop/loopVerbGroup";
 import {
   BotIcon,
   CheckIcon,
@@ -175,6 +175,15 @@ interface TimelineRowActivityState {
 
 const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
 const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
+/**
+ * How far past the viewport rows are rendered (and so measured), in px. The
+ * default 250 meant a row was first drawn at its estimated size only as it
+ * scrolled in, then re-measured on screen — MEASURED: scrolling up a long chat
+ * 150px at a time, the content moved 47-125px instead on 16 of 31 steps.
+ */
+const TIMELINE_DRAW_DISTANCE = 1200;
+/** Longest a thread waits hidden for the list's first layout (it takes ~300ms on a long chat). */
+const LIST_REVEAL_FALLBACK_MS = 800;
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
 const TIMELINE_LIST_FADE_HEADER = <div className="h-10 sm:h-12" />;
 const TIMELINE_LIST_FOOTER = <div className="h-3 sm:h-4" />;
@@ -404,6 +413,21 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       : undefined;
   }, [anchorMessageId, handleAnchorReady, handleAnchorSizeChanged, rows]);
 
+  // Hidden until the list has done its first layout and scroll to the end.
+  // MEASURED: opening a long chat painted one frame at scrollTop 0 — every
+  // rendered row 2-4k px below the viewport, so a blank frame — and then
+  // jumped to the end. The list is keyed per thread, so this runs per open.
+  const [listLoaded, setListLoaded] = useState(false);
+  const handleListLoad = useCallback(() => {
+    requestAnimationFrame(() => setListLoaded(true));
+  }, []);
+  // Never stay invisible because a load notice did not come.
+  useEffect(() => {
+    if (listLoaded) return;
+    const timer = window.setTimeout(() => setListLoaded(true), LIST_REVEAL_FALLBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [listLoaded]);
+
   const handleScroll = useCallback(() => {
     const state = listRef.current?.getState?.();
     const isAtEnd = resolveTimelineIsAtEnd(state);
@@ -549,7 +573,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             getItemType={getItemType}
             renderItem={renderItem}
             estimatedItemSize={90}
+            drawDistance={TIMELINE_DRAW_DISTANCE}
             initialScrollAtEnd
+            onLoad={handleListLoad}
             {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
             contentInsetEndAdjustment={contentInsetEndAdjustment}
             maintainScrollAtEnd={
@@ -566,13 +592,18 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             }
             maintainVisibleContentPosition={{
               data: true,
-              size: false,
+              // Rows measured above the viewport keep what you are reading
+              // still (MEASURED: without it, scrolling up a long chat jumped
+              // on half the steps). A just-sent message anchored to the top
+              // owns the position itself, so then it stays off.
+              size: !anchoredEndSpace,
             }}
             onScroll={handleScroll}
             className={cn(
               "scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain px-3 [overflow-anchor:none] sm:px-5",
               "chat-timeline-mask",
               topFadeEnabled && "chat-timeline-scroll-fade",
+              !listLoaded && "opacity-0",
             )}
             ListHeaderComponent={topFadeEnabled ? TIMELINE_LIST_FADE_HEADER : TIMELINE_LIST_HEADER}
             ListFooterComponent={TIMELINE_LIST_FOOTER}
@@ -912,7 +943,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       data-message-id={row.kind === "message" ? row.message.id : undefined}
       data-message-role={row.kind === "message" ? row.message.role : undefined}
     >
-      {row.kind === "work" ? <WorkGroupSection groupedEntries={row.groupedEntries} /> : null}
+      {row.kind === "work" ? (
+        <WorkGroupSection groupedEntries={row.groupedEntries} live={row.live === true} />
+      ) : null}
       {row.kind === "work-toggle" ? <WorkGroupToggleTimelineRow row={row} /> : null}
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "user" ? <UserTimelineRow row={row} /> : null}
@@ -1188,8 +1221,11 @@ function WorkingTimer({ createdAt }: { createdAt: string }) {
 /** Renders one or more already-derived work log rows. Overflow expansion is modeled as LegendList data. */
 const WorkGroupSection = memo(function WorkGroupSection({
   groupedEntries,
+  live,
 }: {
   groupedEntries: Extract<MessagesTimelineRow, { kind: "work" }>["groupedEntries"];
+  /** The turn is still on the last run here — its header says "Working for". */
+  live: boolean;
 }) {
   const { workspaceRoot } = use(TimelineRowCtx);
   const nonEmptyEntries = useMemo(
@@ -1203,13 +1239,12 @@ const WorkGroupSection = memo(function WorkGroupSection({
       : `${nonEmptyEntries.length} tool calls`
     : "Work Log";
 
-  // Runs of finished reads/listings/searches fold into one line the reader can
-  // open — the same fold the terminal makes, with the same
-  // vocabulary. A call still running keeps its own row: it is the one worth
-  // watching, and it joins the header when it lands.
-  const runs = useMemo(
-    () => groupToolRuns(nonEmptyEntries, (entry) => loopToolOf(entry)),
-    [nonEmptyEntries],
+  // Thoughts and calls between two answers fold into one header — the same
+  // fold the terminal makes, with the same vocabulary. Whatever is still
+  // running stays visible under the header: it is the step worth watching.
+  const runs = useMemo(() => groupWorkRuns(nonEmptyEntries, workRunItemOf), [nonEmptyEntries]);
+  const renderEntry = (workEntry: TimelineWorkEntry) => (
+    <WorkEntryRow key={workEntry.id} workEntry={workEntry} workspaceRoot={workspaceRoot} />
   );
 
   if (nonEmptyEntries.length === 0) return null;
@@ -1222,25 +1257,21 @@ const WorkGroupSection = memo(function WorkGroupSection({
         </p>
       )}
       <div className="space-y-px">
-        {runs.map((run) =>
+        {runs.map((run, index) =>
           run.kind === "single" ? (
-            <WorkEntryRow key={run.item.id} workEntry={run.item} workspaceRoot={workspaceRoot} />
+            renderEntry(run.item)
           ) : (
             <LoopToolGroupRow
-              count={run.items.length}
+              clocks={run.clocks}
+              counts={run.counts}
               failed={run.failed}
               // The head's id: a run is identified by where it starts, and a
-              // call joining the end must not reset the open/closed state.
+              // step joining the end must not reset the open/closed state.
               key={run.items[0]!.id}
-              label={run.label}
+              shown={run.shown.length > 0 ? run.shown.map(renderEntry) : undefined}
+              working={run.running || (live && index === runs.length - 1)}
             >
-              {run.items.map((workEntry) => (
-                <WorkEntryRow
-                  key={workEntry.id}
-                  workEntry={workEntry}
-                  workspaceRoot={workspaceRoot}
-                />
-              ))}
+              {run.items.map(renderEntry)}
             </LoopToolGroupRow>
           ),
         )}

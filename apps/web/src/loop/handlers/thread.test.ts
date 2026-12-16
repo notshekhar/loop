@@ -345,7 +345,8 @@ describe("what a tool row is given to draw with", () => {
         loopThinking?: Record<string, unknown>;
       }
     )?.loopThinking;
-    expect(thinking).toEqual({ text: "Weighing it up.", streaming: false });
+    expect(thinking).toMatchObject({ text: "Weighing it up.", streaming: false });
+    expect(thinking).not.toHaveProperty("durationMs");
   });
 
   it("renders a persisted recap as its own row", async () => {

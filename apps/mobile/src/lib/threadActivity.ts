@@ -8,7 +8,8 @@ import type {
   UserInputQuestion,
 } from "@loop/contracts";
 import { formatDuration } from "@loop/shared/orchestrationTiming";
-import { groupToolRuns, type GroupableTool } from "@loop/ui/verbGroup";
+import { runElapsedMs } from "@loop/transcript";
+import { groupWorkRuns, runTitle, workRunItemOf, type RunItem } from "@loop/ui/verbGroup";
 
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
@@ -55,8 +56,8 @@ export interface ThreadFeedActivity {
     | "zap";
   readonly toolLike: boolean;
   readonly status: "success" | "failure" | "neutral" | null;
-  /** loop's own record of the call (payload.loopTool), when this is one. */
-  readonly loopTool?: GroupableTool;
+  /** How this takes part in a run of work — a loop thought or call — when it is one. */
+  readonly runItem?: RunItem;
   /** Something the thread team wrote into this thread (payload.loopTeam), drawn as a card. */
   readonly team?: ThreadFeedTeamCard;
   /** A spawn_threads call: drawn with its threads and the rest of the team under it. */
@@ -105,7 +106,7 @@ interface WorkLogEntry {
   toolLifecycleStatus?: WorkLogToolLifecycleStatus;
   toolData?: unknown;
   team?: ThreadFeedTeamCard;
-  loopTool?: GroupableTool;
+  runItem?: RunItem;
   teamSpawn?: ThreadFeedTeamSpawn;
 }
 
@@ -290,13 +291,9 @@ function deriveWorkLogEntries(
   return collapseDerivedWorkLogEntries(entries);
 }
 
-/** The call as loop recorded it, enough to name a run of them ("Read 3 files"). */
-function extractLoopTool(payload: Record<string, unknown> | null): GroupableTool | null {
-  const tool = payload?.loopTool;
-  if (!tool || typeof tool !== "object") return null;
-  const record = tool as Record<string, unknown>;
-  if (typeof record.name !== "string") return null;
-  return { name: record.name, isError: record.isError === true, isPartial: record.isPartial === true };
+/** loop's thought or call (payload.loopThinking / payload.loopTool), as a run counts it. */
+function extractRunItem(payload: Record<string, unknown> | null): RunItem | null {
+  return workRunItemOf({ loop: { tool: payload?.loopTool, thinking: payload?.loopThinking } });
 }
 
 /** A spawn_threads call's titles and result (payload.loopTool). */
@@ -399,8 +396,8 @@ function toDerivedWorkLogEntry(activity: OrchestrationThreadActivity): DerivedWo
           : activity.tone,
     activityKind: activity.kind,
   };
-  const loopTool = extractLoopTool(payload);
-  if (loopTool) entry.loopTool = loopTool;
+  const runItem = extractRunItem(payload);
+  if (runItem) entry.runItem = runItem;
   const team = extractLoopTeam(payload);
   if (team) entry.team = team;
   const teamSpawn = extractTeamSpawn(payload);
@@ -1297,11 +1294,12 @@ export function deriveThreadFeedPresentation(
 }
 
 /**
- * One row per tool call, except a RUN of finished loop calls, which becomes
- * one header row naming it ("Read 3 files") with the calls under it while it
- * is open — the same runs, by the same rules, as the desktop
- * (`groupToolRuns`, shared from apps/web). A running call never joins a run:
- * it is the row worth watching.
+ * One row per tool call, except a RUN of loop thoughts and calls between two
+ * answers, which becomes one header row ("Worked for 18s · 2 thoughts,
+ * 3 files") with the steps under it while it is open — the same runs, by the
+ * same rules, as the desktop (`groupWorkRuns`, shared from apps/web). A step
+ * still running stays visible under a closed header: it is the row worth
+ * watching.
  */
 function appendLoopFeedEntry(
   result: ThreadFeedEntry[],
@@ -1322,7 +1320,7 @@ function appendLoopFeedEntry(
     turnId: activity.turnId,
     activities: [activity],
   });
-  for (const run of groupToolRuns(activities, (activity) => activity.loopTool ?? null)) {
+  for (const run of groupWorkRuns(activities, (activity) => activity.runItem ?? null)) {
     if (run.kind === "single") {
       result.push(single(run.item));
       continue;
@@ -1339,11 +1337,17 @@ function appendLoopFeedEntry(
       hiddenCount: run.items.length,
       expanded,
       onlyToolActivities: true,
-      label: run.label,
+      label: runHeaderLabel(run),
       failed: run.failed > 0,
     });
-    if (expanded) for (const activity of run.items) result.push(single(activity));
+    for (const activity of expanded ? run.items : run.shown) result.push(single(activity));
   }
+}
+
+/** `Worked for 18s · 2 thoughts, 3 files` — the desktop header, as one line. */
+function runHeaderLabel(run: { running: boolean; clocks: Parameters<typeof runElapsedMs>[0]; counts: string }): string {
+  const title = runTitle(run.running, runElapsedMs(run.clocks, run.running, Date.now()));
+  return run.counts ? `${title} · ${run.counts}` : title;
 }
 
 function appendPresentedFeedEntry(
@@ -1601,7 +1605,7 @@ export function buildThreadFeed(
               icon: workEntryIcon(entry),
               toolLike: workLogEntryIsToolLike(entry),
               status: workEntryStatus(entry),
-              ...(entry.loopTool ? { loopTool: entry.loopTool } : {}),
+              ...(entry.runItem ? { runItem: entry.runItem } : {}),
               ...(entry.team ? { team: entry.team } : {}),
               ...(entry.teamSpawn ? { teamSpawn: entry.teamSpawn } : {}),
             },

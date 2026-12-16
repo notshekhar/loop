@@ -21,6 +21,12 @@ export type LoopSubagentStep =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "thinking"; readonly text: string };
 
+/** When an entry started and ended — see core `transcript/run-times.ts`. */
+export interface LoopClock {
+  readonly start?: number;
+  readonly end?: number;
+}
+
 export interface LoopToolEntry {
   readonly name: string;
   readonly args: Record<string, unknown>;
@@ -35,6 +41,7 @@ export interface LoopToolEntry {
   /** Epoch ms the call began — a running row clocks itself from this, since
    * `stats.durationMs` only exists once it has ended. */
   readonly startedAt?: number;
+  readonly clock?: LoopClock;
   readonly activity?: readonly LoopSubagentStep[];
   readonly droppedActivity?: number;
 }
@@ -43,6 +50,7 @@ export interface LoopThinkingEntry {
   readonly text: string;
   readonly durationMs?: number;
   readonly streaming: boolean;
+  readonly clock?: LoopClock;
 }
 
 export interface LoopRecapEntry {
@@ -126,6 +134,7 @@ export function loopToolOf(entry: LoopCarrier): LoopToolEntry | null {
     ...(typeof tool.statusText === "string" ? { statusText: tool.statusText } : {}),
     ...(stats ? { stats: stats as NonNullable<LoopToolEntry["stats"]> } : {}),
     ...(typeof tool.startedAt === "number" ? { startedAt: tool.startedAt } : {}),
+    ...clockField(tool.clock),
     ...(activity.length === 0 ? {} : { activity }),
     ...(typeof tool.droppedActivity === "number" && tool.droppedActivity > 0
       ? { droppedActivity: tool.droppedActivity }
@@ -166,6 +175,19 @@ export function loopThinkingOf(entry: LoopCarrier): LoopThinkingEntry | null {
     text: thinking.text,
     ...(typeof thinking.durationMs === "number" ? { durationMs: thinking.durationMs } : {}),
     streaming: thinking.streaming === true,
+    ...clockField(thinking.clock),
+  };
+}
+
+/** `{ clock }` when the value is a clock with at least one time, else nothing. */
+function clockField(value: unknown): { clock?: LoopClock } {
+  const clock = record(value);
+  if (!clock) return {};
+  const start = typeof clock.start === "number" ? clock.start : undefined;
+  const end = typeof clock.end === "number" ? clock.end : undefined;
+  if (start === undefined && end === undefined) return {};
+  return {
+    clock: { ...(start === undefined ? {} : { start }), ...(end === undefined ? {} : { end }) },
   };
 }
 

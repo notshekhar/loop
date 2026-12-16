@@ -8,6 +8,7 @@
 import { visibleWidth, wrapTextWithAnsi } from "@notshekhar/loop-tui";
 import {
     createUiSession,
+    type UiAnimation,
     formatUiSubmission,
     resolveUiTree,
     type UiConfirmation,
@@ -19,6 +20,7 @@ import { clickWidget, type ClickEnv } from "./click";
 import { drawUi, widgetOf } from "./draw";
 import { getUiHost } from "./host";
 import { buttonFace } from "./inputs";
+import { UiMotion } from "./motion";
 import { markLine, type WidgetMark } from "./marks";
 import { boxLines } from "./style";
 import { placeCaret, typeInto } from "./typing";
@@ -45,6 +47,7 @@ export class LiveUi {
     private typingId: string | null = null;
     /** Last drawing, reused until something changes — the row re-renders every frame. */
     private drawn: { width: number; lines: string[] } | null = null;
+    private motion: UiMotion | null = null;
 
     constructor(
         spec: UiSpec,
@@ -53,6 +56,14 @@ export class LiveUi {
         this.session = createUiSession(spec);
         this.session.subscribe(() => this.changed());
         this.session.onSubmit((submission) => getUiHost()?.submit(formatUiSubmission(this.title, submission)));
+    }
+
+    /** Start the spec's `animate` block; it stops by itself (motion.ts). */
+    animate(animation: UiAnimation, now: () => number = Date.now): UiMotion {
+        this.motion?.stop();
+        this.motion = new UiMotion(animation, (values) => this.session.setValues(values), now);
+        this.motion.start();
+        return this.motion;
     }
 
     private changed(): void {

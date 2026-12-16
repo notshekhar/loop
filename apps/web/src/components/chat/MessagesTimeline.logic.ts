@@ -8,7 +8,7 @@ import {
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import { loopToolOf } from "../loop/loopEntry";
 import { UI_TOOL_NAME } from "../../loop/uiTool";
-import { isGroupableTool } from "../loop/loopVerbGroup";
+import { joinsWorkRun } from "../loop/loopVerbGroup";
 import { type MessageId, type OrchestrationLatestTurn, type TurnId } from "@loop/contracts";
 
 export const MAX_VISIBLE_WORK_LOG_ENTRIES = 1;
@@ -106,14 +106,16 @@ export function resolveTimelineMinimapInteractiveWidth(
 }
 
 /**
- * Whether a work entry is a finished tool call that may be folded away into a
- * run header. Anything that is not one of loop's tool calls — an approval, a
- * hook line, a compaction — is never folded: a header that swallowed it would
- * be describing calls that are not there.
+ * Whether nothing but neutral entries follows `from` — a run there is the
+ * newest thing in the thread, so while the turn works, the run is working too.
  */
-function isGroupableWorkEntry(entry: WorkLogEntry): boolean {
-  const tool = loopToolOf(entry);
-  return tool !== null && isGroupableTool(tool);
+function endsTimeline(entries: ReadonlyArray<TimelineEntry>, from: number): boolean {
+  for (let i = from; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (!entry) continue;
+    if (entry.kind !== "work" || !workEntryIndicatesToolNeutralStatus(entry.entry)) return false;
+  }
+  return true;
 }
 
 function computeElapsedMs(startIso: string, endIso: string): number | null {
@@ -152,6 +154,8 @@ export type MessagesTimelineRow =
       id: string;
       createdAt: string;
       groupedEntries: WorkLogEntry[];
+      /** The turn is still working on this run — its header says "Working for". */
+      live?: boolean;
     }
   | {
       kind: "work-toggle";
@@ -500,18 +504,17 @@ export function deriveMessagesTimelineRows(input: {
     if (timelineEntry.kind === "work") {
       if (input.groupWorkEntries === false) {
         // One row per entry, in order, nothing hidden — with one exception:
-        // a RUN of finished tool calls whose individual detail is noise (reads,
-        // listings, searches) is gathered into a single row, which draws as one
-        // foldable "Read 3 files" line the reader opens when they want the
-        // calls. See loopVerbGroup.ts; the terminal folds the same
-        // runs with the same vocabulary. A running call is never groupable, so
-        // it ends the run and keeps its own row until it lands.
+        // a RUN of thoughts and calls between two answers is gathered into a
+        // single row, which draws as one foldable "Worked for 18s · 2 thoughts,
+        // 3 files" line the reader opens when they want the detail. See
+        // loopVerbGroup.ts; the terminal folds the same runs with the same
+        // vocabulary.
         if (workEntryIndicatesToolNeutralStatus(timelineEntry.entry)) {
           continue;
         }
         const runEntries = [timelineEntry.entry];
         let runCursor = index + 1;
-        if (isGroupableWorkEntry(timelineEntry.entry)) {
+        if (joinsWorkRun(timelineEntry.entry)) {
           while (runCursor < input.timelineEntries.length) {
             const nextEntry = input.timelineEntries[runCursor];
             if (
@@ -525,7 +528,7 @@ export function deriveMessagesTimelineRows(input: {
             // A neutral entry draws nothing either way, so it neither joins
             // the run nor breaks it.
             if (!workEntryIndicatesToolNeutralStatus(nextEntry.entry)) {
-              if (!isGroupableWorkEntry(nextEntry.entry)) break;
+              if (!joinsWorkRun(nextEntry.entry)) break;
               runEntries.push(nextEntry.entry);
             }
             runCursor += 1;
@@ -536,6 +539,9 @@ export function deriveMessagesTimelineRows(input: {
           id: timelineEntry.id,
           createdAt: timelineEntry.createdAt,
           groupedEntries: runEntries,
+          ...(input.isWorking && endsTimeline(input.timelineEntries, runCursor)
+            ? { live: true }
+            : {}),
         });
         index = runCursor - 1;
         continue;

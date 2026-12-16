@@ -3,20 +3,21 @@ import { AGENT_TOOL_NAMES, ENTER_PLAN_MODE_TOOL_NAME, EXIT_PLAN_MODE_TOOL_NAME }
 import {
     clearToolVerbGroups,
     foldsEagerly,
-    foldsWhileRunning,
+    type GroupMember,
     kindIdOf,
     registerToolVerbGroup,
-    verbGroupLabel,
+    runCountLabel,
 } from "../src/interactive/ui/verb-group";
 
 afterEach(() => clearToolVerbGroups());
 
-const member = (toolName: string, extra: Partial<{ isError: boolean; isRunning: boolean }> = {}) => ({
+const member = (toolName: string, extra: Partial<{ isError: boolean }> = {}): GroupMember => ({
+    kind: "tool",
     toolName,
     isError: false,
-    isRunning: false,
     ...extra,
 });
+const thought: GroupMember = { kind: "thought" };
 
 describe("classification", () => {
     test("builtin tools map to their kind", () => {
@@ -32,18 +33,6 @@ describe("classification", () => {
             expect(foldsEagerly(t)).toBe(true);
         }
         for (const t of ["plan", "enter_plan_mode", "exit_plan_mode"]) expect(foldsEagerly(t)).toBe(false);
-    });
-
-    test("only calls that LOOK fold while they are still running", () => {
-        // A read folds live — the header counts it as it lands. A command
-        // keeps its row until it finishes, because its live output is what
-        // you are watching.
-        for (const t of ["read", "skill", "ls", "grep", "find", "websearch", "webfetch", "memory", "task", "sql"]) {
-            expect(foldsWhileRunning(t)).toBe(true);
-        }
-        for (const t of ["bash", "shells", "edit", "write", "artifact", "todo", "ask", "linear__x", "frobnicate"]) {
-            expect(foldsWhileRunning(t)).toBe(false);
-        }
     });
 });
 
@@ -62,20 +51,19 @@ describe("loop's own tools are never mistaken for somebody else's", () => {
         }
     });
 
-    test("the artifact tool reads as creating an artifact", () => {
+    test("the artifact tool is counted as an artifact", () => {
         expect(kindIdOf("artifact")).toBe("artifact");
-        expect(verbGroupLabel([member("artifact")]).text).toBe("Created 1 artifact");
-        expect(verbGroupLabel([member("artifact"), member("artifact")]).text).toBe("Created 2 artifacts");
+        expect(runCountLabel([member("artifact")]).text).toBe("1 artifact");
+        expect(runCountLabel([member("artifact"), member("artifact")]).text).toBe("2 artifacts");
     });
 
     test("the plan surfaces keep their rows", () => {
         // A plan is a document the rest of the turn is judged against, so it
         // is never reduced to a count. An `ask` is not in this set: once
         // answered it is history like any other call, and while it waits it
-        // is running — an acting call, which keeps its row until it lands.
+        // is running, so it stays on screen under its run's header.
         for (const t of ["plan", "enter_plan_mode", "exit_plan_mode"]) expect(foldsEagerly(t)).toBe(false);
         expect(foldsEagerly("ask")).toBe(true);
-        expect(foldsWhileRunning("ask")).toBe(false);
     });
 });
 
@@ -97,12 +85,12 @@ describe("tools we did not write", () => {
 
     test("a name is never evidence of what a tool does", () => {
         // The old heuristic read a leading verb off the name and borrowed the
-        // builtin's NOUN with it, so `sentry__list_errors` rendered as "Listed
-        // 2 dirs". A verb travels to a third-party tool; the noun does not.
-        expect(verbGroupLabel([member("sentry__list_errors"), member("sentry__list_errors")]).text).toBe(
-            "Called 2 MCP tools",
+        // builtin's NOUN with it, so `sentry__list_errors` rendered as "2
+        // dirs". What we know of a third-party tool is where it came from.
+        expect(runCountLabel([member("sentry__list_errors"), member("sentry__list_errors")]).text).toBe(
+            "2 MCP calls",
         );
-        expect(verbGroupLabel([member("confluence__read_page")]).text).toBe("Called 1 MCP tool");
+        expect(runCountLabel([member("confluence__read_page")]).text).toBe("1 MCP call");
     });
 
     test("an explicit registration is the way to earn a builtin's grammar", () => {
@@ -122,40 +110,44 @@ describe("tools we did not write", () => {
     });
 });
 
-describe("labels", () => {
+describe("counts", () => {
     test("one segment per kind, in first-seen order", () => {
-        const { text } = verbGroupLabel([member("ls"), member("ls"), member("read")]);
-        expect(text).toBe("Listed 2 dirs, Read 1 file");
+        expect(runCountLabel([member("ls"), member("ls"), member("read")]).text).toBe("2 dirs, 1 file");
     });
 
     test("different tools of the same kind merge into one segment", () => {
-        expect(verbGroupLabel([member("grep"), member("glob")]).text).toBe("Searched 2 patterns");
+        expect(runCountLabel([member("grep"), member("glob")]).text).toBe("2 searches");
     });
 
     test("nouns agree with their count", () => {
-        expect(verbGroupLabel([member("read")]).text).toBe("Read 1 file");
-        expect(verbGroupLabel([member("read"), member("read")]).text).toBe("Read 2 files");
+        expect(runCountLabel([member("read")]).text).toBe("1 file");
+        expect(runCountLabel([member("read"), member("read")]).text).toBe("2 files");
     });
 
-    test("a still-running run reads present tense", () => {
-        expect(verbGroupLabel([member("read", { isRunning: true })]).text).toBe("Reading 1 file");
-        // One running member makes the whole run present tense — the run as a
-        // whole is still happening.
-        expect(verbGroupLabel([member("read"), member("read", { isRunning: true })]).text).toBe("Reading 2 files");
+    test("thoughts are counted where they first appear, like a kind", () => {
+        expect(runCountLabel([thought, member("read"), thought, member("bash")]).text).toBe(
+            "2 thoughts, 1 file, 1 command",
+        );
+        expect(runCountLabel([member("read"), thought]).text).toBe("1 file, 1 thought");
+    });
+
+    test("a read and an edit are different segments", () => {
+        expect(runCountLabel([member("read"), member("edit"), member("write")]).text).toBe("1 file, 2 edits");
     });
 
     test("failures are counted so a fold can't swallow bad news", () => {
-        const { text, failed } = verbGroupLabel([member("read"), member("read", { isError: true })]);
-        expect(text).toBe("Read 2 files");
+        const { text, failed } = runCountLabel([member("read"), member("read", { isError: true }), thought]);
+        expect(text).toBe("2 files, 1 thought");
         expect(failed).toBe(1);
     });
 
     test("an unclassified tool still gets a truthful segment", () => {
-        expect(verbGroupLabel([member("frobnicate"), member("frobnicate")]).text).toBe("Called 2 extension tools");
+        expect(runCountLabel([member("frobnicate"), member("frobnicate")]).text).toBe("2 extension calls");
     });
 
     test("MCP and extension calls are separate segments — different sources", () => {
-        const { text } = verbGroupLabel([member("github__frobnicate"), member("frobnicate")]);
-        expect(text).toBe("Called 1 MCP tool, Called 1 extension tool");
+        expect(runCountLabel([member("github__frobnicate"), member("frobnicate")]).text).toBe(
+            "1 MCP call, 1 extension call",
+        );
     });
 });

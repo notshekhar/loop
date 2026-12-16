@@ -1,15 +1,20 @@
 import { parsePatchFiles } from "@pierre/diffs/utils/parsePatchFiles";
 import type { FileDiffMetadata } from "@pierre/diffs/types";
+import { CURSOR_DARK_SYNTAX_THEME_NAME } from "../themes/cursorDark";
+import { activePalette } from "../themes/palette";
 
 export const DIFF_THEME_NAMES = {
   light: "pierre-light",
   dark: "pierre-dark",
+  cursorDark: CURSOR_DARK_SYNTAX_THEME_NAME,
 } as const;
 
 export type DiffThemeName = (typeof DIFF_THEME_NAMES)[keyof typeof DIFF_THEME_NAMES];
 
+/** The dark code theme follows the active palette, so code matches the app around it. */
 export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
-  return theme === "dark" ? DIFF_THEME_NAMES.dark : DIFF_THEME_NAMES.light;
+  if (theme === "light") return DIFF_THEME_NAMES.light;
+  return activePalette() === "cursor-dark" ? DIFF_THEME_NAMES.cursorDark : DIFF_THEME_NAMES.dark;
 }
 
 const FNV_OFFSET_BASIS_32 = 0x811c9dc5;

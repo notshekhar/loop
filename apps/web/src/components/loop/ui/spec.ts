@@ -9,6 +9,7 @@
  * own auto-fix runs, as loop's catalog check did before it accepted the call.
  */
 import { autoFixSpec, type Spec, type UIElement } from "@json-render/core";
+import { checkUiAnimation, splitAnimation, type UiAnimation } from "@loop/ui/animate";
 
 import { UI_TOOL_NAME } from "../../../loop/uiTool";
 import type { LoopToolEntry } from "../loopEntry";
@@ -50,6 +51,17 @@ export function uiSpecOf(tool: LoopToolEntry): Spec | null {
   const preview = previewUiSpec(tool.args.spec);
   if (!preview || tool.isPartial) return preview;
   return autoFixSpec(preview).spec;
+}
+
+/**
+ * The spec's motion (`animate`, see core `tools/ui/animate.ts`), once the call
+ * has landed — a half-written block would play a half-written animation.
+ * Invalid motion is dropped: the UI still draws, it just stays still.
+ */
+export function uiAnimationOf(tool: LoopToolEntry): UiAnimation | null {
+  if (tool.isPartial) return null;
+  const checked = checkUiAnimation(splitAnimation(tool.args.spec).animate);
+  return checked.ok ? checked.animation : null;
 }
 
 function previewElement(raw: unknown): UIElement | null {

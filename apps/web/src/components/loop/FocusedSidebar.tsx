@@ -15,7 +15,7 @@
  * until you switch. "Needs you" is deliberately the one section that stays
  * cross-project, so nothing can sit blocked in a folder you are not looking at.
  */
-import { LoadMoreSentinel } from "./LoadMoreSentinel";
+import { SessionListEnd } from "./SessionListEnd";
 import { useSessionPaging } from "../../loop/useSessionPaging";
 import { scopeProjectRef } from "@loop/runtime/environment";
 import {
@@ -373,16 +373,12 @@ export default function FocusedSidebar() {
                   label="Settled"
                   rows={settled}
                 />
-                {settledRemaining > 0 || sessionPaging.hasMore || sessionPaging.loading ? (
-                  <LoadMoreSentinel
-                    itemCount={settled.length}
-                    loading={sessionPaging.loading}
-                    onVisible={() => {
-                      if (settledRemaining > 0) setSettledVisible((count) => count + SETTLED_PAGE);
-                      else if (sessionPaging.hasMore) sessionPaging.loadMore();
-                    }}
-                  />
-                ) : null}
+                <SessionListEnd
+                  hidden={settledRemaining}
+                  paging={sessionPaging}
+                  reveal={() => setSettledVisible((count) => count + SETTLED_PAGE)}
+                  shown={settled.length}
+                />
                 {mine.needsYou.length === 0 &&
                 mine.working.length === 0 &&
                 mine.recent.length === 0 &&

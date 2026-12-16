@@ -61,6 +61,8 @@ import { terminalEnvironment } from "../state/terminal";
 import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
 import { useAtomCommand } from "../state/use-atom-command";
 import { preventTerminalCloseShortcut } from "../lib/terminalCloseShortcut";
+import { CURSOR_DARK_TERMINAL_PALETTE } from "../themes/cursorDark";
+import { activePalette } from "../themes/palette";
 
 const MIN_DRAWER_HEIGHT = 180;
 const MAX_DRAWER_HEIGHT_RATIO = 0.75;
@@ -152,6 +154,8 @@ function hexColor(value: string): TerminalColor {
  * terminal has that property, and programs that use color 0 use it as a
  * background, where it still reads.
  */
+const CURSOR_DARK_TERMINAL = CURSOR_DARK_TERMINAL_PALETTE.map(hexColor);
+
 const DARK_TERMINAL_PALETTE = [
   "#000000",
   "#cd3131",
@@ -266,7 +270,11 @@ function terminalThemeFromApp(mountElement?: HTMLElement | null): TerminalTheme 
       drawerStyles.getPropertyValue("--terminal-selection"),
       isDark ? "rgba(255, 255, 255, 0.22)" : "rgba(0, 0, 0, 0.16)",
     ),
-    palette: isDark ? DARK_TERMINAL_PALETTE : LIGHT_TERMINAL_PALETTE,
+    palette: !isDark
+      ? LIGHT_TERMINAL_PALETTE
+      : activePalette() === "cursor-dark"
+        ? CURSOR_DARK_TERMINAL
+        : DARK_TERMINAL_PALETTE,
   };
 }
 

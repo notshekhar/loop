@@ -16,6 +16,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as cliVerbGroup from "../src/interactive/ui/verb-group";
+import { runTitle as cliRunTitle } from "../src/interactive/ui/blocks/tool-group";
 import * as cliStreaming from "../src/interactive/ui/streaming-input";
 import * as webVerbGroup from "../../../apps/web/src/components/loop/loopVerbGroup";
 import * as webStreaming from "../../../apps/web/src/loop/handlers/streamingInput";
@@ -47,6 +48,13 @@ const TOOL_NAMES = [
     "plan",
     "enter_plan_mode",
     "exit_plan_mode",
+    "code",
+    "spawn_threads",
+    "wait_for_team",
+    "report",
+    "send_message",
+    "team_board",
+    "threads",
     // not ours: an MCP tool (namespaced) and an unknown one
     "sentry__list_errors",
     "some_extension_tool",
@@ -74,23 +82,27 @@ describe("verb-group parity with the apps/web port", () => {
         }
     });
 
-    test("a run of calls gets the same label", () => {
-        const member = (toolName: string, isError = false, isRunning = false): cliVerbGroup.GroupMember => ({
-            toolName,
-            isError,
-            isRunning,
-        });
+    test("a run of thoughts and calls gets the same counts", () => {
+        const thought: cliVerbGroup.GroupMember = { kind: "thought" };
+        const call = (toolName: string, isError = false): cliVerbGroup.GroupMember => ({ kind: "tool", toolName, isError });
         const runs: cliVerbGroup.GroupMember[][] = [
-            [member("read")],
-            [member("read"), member("read")],
-            [member("shells"), member("shells", true)],
-            [member("ls"), member("grep"), member("read")],
-            [member("read"), member("read", false, true)],
-            [member("sentry__list_errors")],
-            [member("some_extension_tool")],
+            [call("read")],
+            [call("read"), call("read")],
+            [thought, call("shells"), call("shells", true)],
+            [call("ls"), thought, call("grep"), thought, call("read")],
+            [call("sentry__list_errors")],
+            [call("some_extension_tool")],
         ];
         for (const members of runs) {
-            expect(webVerbGroup.verbGroupLabel(members)).toEqual(cliVerbGroup.verbGroupLabel(members));
+            expect(webVerbGroup.runCountLabel(members)).toEqual(cliVerbGroup.runCountLabel(members));
+        }
+    });
+
+    test("a run's title reads the same", () => {
+        for (const working of [true, false]) {
+            for (const elapsed of [undefined, 0, 400, 1_000, 18_400, 59_600, 65_000, 3_725_000]) {
+                expect(webVerbGroup.runTitle(working, elapsed)).toBe(cliRunTitle({ working, elapsedMs: elapsed }));
+            }
         }
     });
 });

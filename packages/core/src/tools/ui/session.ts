@@ -48,6 +48,8 @@ export interface UiSession {
     readonly confirmation: UiConfirmation | null;
     getValue(path: string): unknown;
     setValue(path: string, value: unknown): void;
+    /** Several values at once, with one notification — how an animation frame lands. */
+    setValues(entries: ReadonlyArray<readonly [path: string, value: unknown]>): void;
     trigger(binding: ActionBinding | ActionBinding[], scope?: UiTriggerScope): Promise<void>;
     /** Any change: state, a confirmation opening or closing. */
     subscribe(listener: () => void): () => void;
@@ -115,6 +117,17 @@ class LiveUiSession implements UiSession {
         if (!isSafeStatePath(path)) return;
         const before = this.watchPaths.map((p) => getByPath(this.state, p));
         this.store.set(path, value);
+        this.notify();
+        this.fireWatches(before);
+    }
+
+    setValues(entries: ReadonlyArray<readonly [path: string, value: unknown]>): void {
+        const updates = Object.fromEntries(entries.filter(([path]) => isSafeStatePath(path)));
+        if (Object.keys(updates).length === 0) return;
+        const before = this.watchPaths.map((p) => getByPath(this.state, p));
+        const snapshot = this.state;
+        this.store.update(updates);
+        if (this.state === snapshot) return;
         this.notify();
         this.fireWatches(before);
     }

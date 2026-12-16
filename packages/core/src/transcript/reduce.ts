@@ -26,6 +26,7 @@ import type {
     TranscriptTodo,
 } from "./types";
 import { isToolPart } from "./types";
+import { runEntryStart } from "./run-times";
 import { btwOf } from "./btw";
 import { teamPartOf } from "./team";
 
@@ -46,7 +47,7 @@ export function emptyTranscript(): Transcript {
 function editReply(
     transcript: Transcript,
     at: number,
-    edit: (parts: TranscriptPart[], message: TranscriptMessage) => void,
+    edit: (parts: TranscriptPart[], message: TranscriptMessage, promptAt: number | undefined) => void,
 ): Transcript {
     const messages = transcript.messages.slice();
     let index = messages.length - 1;
@@ -61,7 +62,9 @@ function editReply(
     const current = messages[index]!;
     const parts = current.parts.slice();
     const message: TranscriptMessage = { ...current, parts, metadata: { ...current.metadata } };
-    edit(parts, message);
+    // The prompt this reply answers: where its first run of work starts.
+    const prompt = messages[index - 1];
+    edit(parts, message, prompt?.role === "user" ? prompt.metadata.createdAt : undefined);
     messages[index] = message;
     return { ...transcript, messages };
 }
@@ -87,11 +90,12 @@ function closeOpenBlock(parts: TranscriptPart[], at: number): void {
             if (part.durationMs === undefined && part.startedAt !== undefined) {
                 part.durationMs = Math.max(0, at - part.startedAt);
             }
+            if (part.clock) part.clock = { ...part.clock, end: part.clock.end ?? at };
         });
     }
 }
 
-function appendText(parts: TranscriptPart[], text: string, state: PartState): void {
+function appendText(parts: TranscriptPart[], text: string, state: PartState, at: number): void {
     if (text === "") return;
     const index = parts.length - 1;
     const last = parts[index];
@@ -100,10 +104,11 @@ function appendText(parts: TranscriptPart[], text: string, state: PartState): vo
         editPart<TextPart>(parts, index, (part) => {
             part.text += text;
             part.state = state;
+            part.writtenAt = at;
         });
         return;
     }
-    parts.push({ type: "text", text, state });
+    parts.push({ type: "text", text, state, writtenAt: at });
 }
 
 function toolIndex(parts: readonly TranscriptPart[], toolCallId: string): number {
@@ -115,12 +120,26 @@ function toolIndex(parts: readonly TranscriptPart[], toolCallId: string): number
 }
 
 /** The tool part for `toolCallId`, created (input still to come) if it is new. */
-function ensureTool(parts: TranscriptPart[], toolCallId: string, toolName: string, at: number): number {
+function ensureTool(
+    parts: TranscriptPart[],
+    toolCallId: string,
+    toolName: string,
+    at: number,
+    promptAt: number | undefined,
+): number {
     const found = toolIndex(parts, toolCallId);
     if (found >= 0) return found;
     closeOpenBlock(parts, at);
-    parts.push({ type: `tool-${toolName}`, toolCallId, toolName, state: "input-streaming" });
+    const clock = { start: runEntryStart(parts, promptAt, at) };
+    parts.push({ type: `tool-${toolName}`, toolCallId, toolName, state: "input-streaming", clock });
     return parts.length - 1;
+}
+
+/** A new thought, its run clock started. */
+function pushReasoning(parts: TranscriptPart[], text: string, at: number, promptAt: number | undefined): void {
+    closeOpenBlock(parts, at);
+    const clock = { start: runEntryStart(parts, promptAt, at) };
+    parts.push({ type: "reasoning", text, state: "streaming", startedAt: at, clock });
 }
 
 /**
@@ -162,6 +181,7 @@ function settle(parts: TranscriptPart[], at: number, interrupted: boolean): void
                 if (copy.type === "reasoning" && copy.durationMs === undefined && copy.startedAt !== undefined) {
                     copy.durationMs = Math.max(0, at - copy.startedAt);
                 }
+                if (copy.type === "reasoning" && copy.clock) copy.clock = { ...copy.clock, end: copy.clock.end ?? at };
             });
         } else if (isToolPart(part) && (part.state === "input-streaming" || part.state === "input-available")) {
             // A call with no result when its turn ends never got one: it was
@@ -351,18 +371,15 @@ export function applyEvent(transcript: Transcript, event: TranscriptEvent, at: n
             return editReply(transcript, at, (parts) => {
                 const last = parts[parts.length - 1];
                 if (last?.type === "reasoning" && last.state === "streaming") closeOpenBlock(parts, at);
-                appendText(parts, text, "streaming");
+                appendText(parts, text, "streaming", at);
             });
         }
         case "reasoning-start":
-            return editReply(transcript, at, (parts) => {
-                closeOpenBlock(parts, at);
-                parts.push({ type: "reasoning", text: "", state: "streaming", startedAt: at });
-            });
+            return editReply(transcript, at, (parts, _message, promptAt) => pushReasoning(parts, "", at, promptAt));
         case "reasoning-delta": {
             const text = typeof data === "string" ? data : "";
             if (text === "") return transcript;
-            return editReply(transcript, at, (parts) => {
+            return editReply(transcript, at, (parts, _message, promptAt) => {
                 const index = parts.length - 1;
                 const last = parts[index];
                 if (last?.type === "reasoning" && last.state === "streaming") {
@@ -370,8 +387,7 @@ export function applyEvent(transcript: Transcript, event: TranscriptEvent, at: n
                         part.text += text;
                     });
                 } else {
-                    closeOpenBlock(parts, at);
-                    parts.push({ type: "reasoning", text, state: "streaming", startedAt: at });
+                    pushReasoning(parts, text, at, promptAt);
                 }
             });
         }
@@ -383,8 +399,8 @@ export function applyEvent(transcript: Transcript, event: TranscriptEvent, at: n
         case "tool-input-start": {
             const toolCallId = typeof record.toolCallId === "string" ? record.toolCallId : "";
             if (!toolCallId) return transcript;
-            return editReply(transcript, at, (parts) => {
-                ensureTool(parts, toolCallId, String(record.toolName ?? "tool"), at);
+            return editReply(transcript, at, (parts, _message, promptAt) => {
+                ensureTool(parts, toolCallId, String(record.toolName ?? "tool"), at, promptAt);
             });
         }
         case "tool-input-delta": {
@@ -404,8 +420,8 @@ export function applyEvent(transcript: Transcript, event: TranscriptEvent, at: n
             const toolCallId = typeof record.toolCallId === "string" ? record.toolCallId : "";
             if (!toolCallId) return transcript;
             const rewrite = event.type === "tool-input-updated";
-            return editReply(transcript, at, (parts) => {
-                const index = ensureTool(parts, toolCallId, String(record.toolName ?? "tool"), at);
+            return editReply(transcript, at, (parts, _message, promptAt) => {
+                const index = ensureTool(parts, toolCallId, String(record.toolName ?? "tool"), at, promptAt);
                 editPart<ToolPart>(parts, index, (part) => {
                     if (rewrite || !part.inputRewritten) part.input = record.input ?? part.input ?? {};
                     if (rewrite) part.inputRewritten = true;
@@ -420,10 +436,11 @@ export function applyEvent(transcript: Transcript, event: TranscriptEvent, at: n
             const toolCallId = typeof record.toolCallId === "string" ? record.toolCallId : "";
             if (!toolCallId) return transcript;
             const failure = event.type === "tool-result" ? resultFailure(record.output) : undefined;
-            return editReply(transcript, at, (parts) => {
-                const index = ensureTool(parts, toolCallId, String(record.toolName ?? "tool"), at);
+            return editReply(transcript, at, (parts, _message, promptAt) => {
+                const index = ensureTool(parts, toolCallId, String(record.toolName ?? "tool"), at, promptAt);
                 editPart<ToolPart>(parts, index, (part) => {
                     delete part.inputText;
+                    part.clock = { ...part.clock, end: at };
                     if (event.type === "tool-error") {
                         part.state = "output-error";
                         part.errorText = errorText(record.error);
@@ -448,8 +465,8 @@ export function applyEvent(transcript: Transcript, event: TranscriptEvent, at: n
             const toolCallId = typeof record.toolCallId === "string" ? record.toolCallId : "";
             if (!toolCallId) return transcript;
             const agent = String(record.agent ?? "agent");
-            return editReply(transcript, at, (parts) => {
-                const index = ensureTool(parts, toolCallId, "task", at);
+            return editReply(transcript, at, (parts, _message, promptAt) => {
+                const index = ensureTool(parts, toolCallId, "task", at, promptAt);
                 editPart<ToolPart>(parts, index, (part) =>
                     withSubagent(part, agent, (run) => {
                         if (event.type === "subagent-delta") {

@@ -16,7 +16,8 @@ declare module "@notshekhar/loop-core/embed" {
   }
 
   export class RpcServer {
-    constructor();
+    /** `uiSurface`: this server's clients draw `ui` tool calls, so the tool is offered. */
+    constructor(opts?: { readonly uiSurface?: boolean });
     /**
      * Wire a transport to this server. `feed` takes newline-delimited JSON
      * requests; replies and notifications come back through `transport.send`.

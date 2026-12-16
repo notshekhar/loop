@@ -58,7 +58,7 @@ describe("verb groups", () => {
     test("a run of finished tool rows folds into one header row", () => {
         liveOn();
         const out = text(withReads(3));
-        expect(out).toContain("◈ Read 3 files");
+        expect(out).toContain("· 3 files");
         // Nothing of the calls themselves: no row, no path, no output. They
         // are one → away, which is the whole bargain.
         expect(out).not.toContain("◆");
@@ -72,13 +72,13 @@ describe("verb groups", () => {
         // joins an existing header instead of the row collapsing under you.
         liveOn();
         const out = text(withReads(1));
-        expect(out).toContain("◈ Read 1 file");
+        expect(out).toContain("· 1 file");
         expect(out).not.toContain("f0.ts");
     });
 
     test("the label is a sentence about the turn, per kind", () => {
         liveOn();
-        expect(text(withReads(3))).toContain("◈ Read 3 files");
+        expect(text(withReads(3))).toContain("· 3 files");
 
         const h = new ChatHistory(tui, "/repo");
         h.addToolCall("ls", "a", { path: "/repo" });
@@ -88,7 +88,7 @@ describe("verb groups", () => {
         h.addToolCall("read", "c", { path: "/repo/a.ts" });
         h.addToolResult("c", "x");
         // A bare "3 calls" would say how many and never what.
-        expect(text(h)).toContain("◈ Listed 2 dirs, Read 1 file");
+        expect(text(h)).toContain("· 2 dirs, 1 file");
     });
 
     test("a hidden failure is reported on the header", () => {
@@ -122,12 +122,12 @@ describe("verb groups", () => {
         const h = withReads(3);
         h.selectLast();
         const closed = text(h);
-        expect(closed).toContain("› Read 3 files");
+        expect(closed).toMatch(/› Worked.* · 3 files/);
         expect(closed).toContain("(→ to open)");
 
         h.setSelectedExpanded(true);
         const open = text(h);
-        expect(open).toContain("⌄ Read 3 files");
+        expect(open).toMatch(/⌄ Worked.* · 3 files/);
         expect(open).not.toContain("(→ to open)");
     });
 
@@ -136,7 +136,7 @@ describe("verb groups", () => {
         const h = withReads(3);
         openRun(h);
         const lines = text(h).split("\n");
-        const header = lines.findIndex((l) => l.includes("◈ Read 3 files"));
+        const header = lines.findIndex((l) => l.includes("· 3 files"));
         expect(header).toBeGreaterThan(-1);
         // The rows follow immediately: the header opened the block, so the
         // first call must not open it again with a second blank line.
@@ -171,19 +171,20 @@ describe("verb groups", () => {
         h.addToolCall("read", "c", { path: "/repo/c.ts" });
         h.addToolResult("c", "x");
         const out = text(h).split("\n").filter(Boolean);
-        expect(out.filter((l) => l.includes("◈ Read 1 file"))).toHaveLength(2);
+        expect(out.filter((l) => l.includes("· 1 file"))).toHaveLength(2);
     });
 
-    test("a running call folds live — the header reads in the present tense", () => {
-        // grok folds a run while it executes: the header counts calls as they
-        // land ("Reading 3 files"), and the transcript holds still instead of
-        // growing a row per call and then collapsing them all at once.
+    test("a running call is counted and stays on screen under the header", () => {
+        // The header counts it as it lands, and the call being worked on right
+        // now is drawn under it — the step you are waiting on.
         liveOn();
         const h = withReads(2);
         h.addToolCall("read", "live", { path: "/repo/slow.ts" }); // no result → running
-        const out = text(h);
-        expect(out).toContain("Reading 3 files");
-        expect(out).not.toContain("slow.ts");
+        const lines = h.render(W).map(strip);
+        const header = lines.findIndex((l) => l.includes("◈ Working"));
+        expect(lines[header]).toContain("· 3 files");
+        expect(lines[header + 1]).toContain("◆ read slow.ts");
+        expect(lines.join("\n")).not.toContain("f0.ts");
     });
 
     test("a call joins the group in front of it the moment it finishes", () => {
@@ -192,20 +193,20 @@ describe("verb groups", () => {
         h.addToolCall("read", "live", { path: "/repo/slow.ts" });
         h.addToolResult("live", "body");
         const out = text(h);
-        expect(out).toContain("◈ Read 3 files");
+        expect(out).toContain("· 3 files");
         // it joins the fold: no longer a row of its own
         expect(out).not.toContain("slow.ts");
         expect(out).not.toContain("◆ read");
     });
 
-    test("a running action stays a row between two runs", () => {
+    test("a running command stays a row under the run it joined", () => {
         liveOn();
         const h = new ChatHistory(tui, "/repo");
         h.addToolCall("read", "done", { path: "/repo/a.ts" });
         h.addToolResult("done", "x");
         h.addToolCall("bash", "live", { command: "bun test" }); // running
         const out = text(h);
-        expect(out).toContain("◈ Read 1 file");
+        expect(out).toContain("· 1 file");
         expect(out).toContain("◆ bash bun test");
     });
 });
@@ -215,7 +216,7 @@ describe("live hierarchical navigation", () => {
         liveOn();
         const h = withReads(3);
         expect(h.selectLast()).toBe(true);
-        expect(text(h)).toContain("› Read 3 files");
+        expect(text(h)).toMatch(/› Worked.* · 3 files/);
     });
 
     test("→ opens the group first, then the call's output", () => {
@@ -225,7 +226,7 @@ describe("live hierarchical navigation", () => {
 
         h.setSelectedExpanded(true); // level 1: the group
         const opened = text(h);
-        expect(opened).toContain("⌄ Read 3 files"); // the header stays
+        expect(opened).toMatch(/⌄ Worked.* · 3 files/); // the header stays
         expect(opened).toContain("f0.ts");
         expect(opened).toContain("f2.ts");
         expect(opened).not.toContain("body"); // contents still folded
@@ -242,9 +243,10 @@ describe("live hierarchical navigation", () => {
         h.moveSelection(1); // f1
         h.setSelectedExpanded(true); // open f1's output
         // An opened member is transparent: it keeps its rows without
-        // splitting the run, so its siblings stay shown under the header.
+        // splitting the run, so its siblings stay shown under the header —
+        // and the header still counts it, so opening it changes nothing above.
         const out = text(h);
-        expect(out).toContain("Read 2 files");
+        expect(out).toContain("3 files");
         expect(out).toContain("f0.ts");
         expect(out).toContain("f2.ts");
         expect(out).toContain("body");
@@ -266,7 +268,7 @@ describe("live hierarchical navigation", () => {
         h.setSelectedExpanded(false);
         // Closed, with the selection moved to the header that now stands for
         // what just disappeared.
-        expect(text(h)).toContain("› Read 3 files");
+        expect(text(h)).toMatch(/› Worked.* · 3 files/);
         expect(text(h)).not.toContain("f1.ts");
     });
 
@@ -275,7 +277,7 @@ describe("live hierarchical navigation", () => {
         const h = withReads(3);
         h.selectLast();
         expect(h.toggleSelected()).toBe(true);
-        expect(text(h)).not.toContain("◈ Read 3 files");
+        expect(text(h)).not.toContain("◈");
     });
 
     test("leaving navigation puts every fold back the way it was", () => {
@@ -319,7 +321,7 @@ describe("live hierarchical navigation", () => {
         // Walking up from the header reaches the user prompt, never a hidden row.
         expect(h.moveSelection(-1)).toBe(true);
         const out = text(h);
-        expect(out).toContain("◈ Read 3 files");
+        expect(out).toContain("· 3 files");
         expect(out).toContain("go");
     });
 });

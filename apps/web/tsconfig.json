@@ -31,6 +31,9 @@
       "@loop/transcript": [
         "../../packages/core/src/transcript/index.ts"
       ],
+      "@loop/ui/animate": [
+        "../../packages/core/src/tools/ui/animate.ts"
+      ],
       "@loop/format": [
         "../../packages/core/src/format.ts"
       ],

@@ -18,6 +18,7 @@ import { TranscriptSelection } from "./chat-history/selection";
 import { LiveAssistant, type PiAssistantMessage } from "./chat-history/live-assistant";
 import { ExpandAll } from "./chat-history/expansion";
 import { PendingToolCalls } from "./chat-history/tool-calls";
+import { RunClock } from "./chat-history/run-clock";
 import {
     btwQuestionHeader,
     commandEcho,
@@ -55,6 +56,10 @@ export class ChatHistory extends Container {
     });
     /** The startup status block's own container — see openStartupBlock. */
     private startupBlock: Container | null = null;
+    /** Times each thought and call, for the "Worked for 18s" on a run's header. */
+    private clock = new RunClock();
+    /** A turn is streaming into this transcript — its last run is still being worked on. */
+    private turnActive = false;
 
     constructor(
         private tui: TUI,
@@ -103,7 +108,7 @@ export class ChatHistory extends Container {
     // ------------------------------------------------------------------
 
     private foldView(): FoldView {
-        return FoldView.compute(foldSlots(this, this.foldables), this.openFolds);
+        return FoldView.compute(foldSlots(this, this.foldables), this.openFolds, this.turnActive);
     }
 
     override render(width: number): string[] {
@@ -169,6 +174,8 @@ export class ChatHistory extends Container {
         this.expansion.clear();
         this.assistantTurn = null;
         this.foldables = [];
+        this.clock = new RunClock();
+        this.turnActive = false;
         this.selection.reset();
         // clear() dropped the container; a new one is opened by whoever rebuilds
         // the header, and until then startup lines append as they always did.
@@ -249,6 +256,7 @@ export class ChatHistory extends Container {
 
     /** A user message box, registered as a selectable "user" turn entry. */
     private addUserComponent(text: string, ts?: number): void {
+        this.clock.noteBreak(ts ?? Date.now());
         const comp = new UserMessageComponent(text, ts);
         this.addChild(comp);
         this.foldables.push(standaloneFoldable("user", comp));
@@ -267,14 +275,48 @@ export class ChatHistory extends Container {
         this.assistantTurn.addChild(comp);
     }
 
-    appendAssistantDelta(text: string, provider: string, model: string): void {
+    /** Answer text. `at` is when it was written — replay passes the stored time; live it is now. */
+    appendAssistantDelta(text: string, provider: string, model: string, at = Date.now()): void {
         this.ensureAssistant(provider, model);
+        // Blank text says nothing, so it does not restart the run's clock.
+        if (text.trim()) this.clock.noteBreak(at);
         this.addFoldable(this.live.appendText(text));
     }
 
-    appendAssistantThinking(text: string, provider: string, model: string, durationMs?: number): void {
+    /**
+     * A thought. Replay passes its stored duration and when it ran (`at`);
+     * live, it starts now and runs until whatever the model does next.
+     */
+    appendAssistantThinking(
+        text: string,
+        provider: string,
+        model: string,
+        durationMs?: number,
+        at?: { start: number; end: number },
+    ): void {
         this.ensureAssistant(provider, model);
-        this.addFoldable(this.live.appendThinking(text, durationMs));
+        const firstInRun = this.startsRun();
+        const entry = this.live.appendThinking(text, durationMs);
+        if (!entry) return;
+        entry.clock = this.clock.startThought(firstInRun, at ?? { start: Date.now() });
+        this.foldables.push(entry);
+    }
+
+    /** Whether the next thought or call opens a run: what came last (silent entries aside) was not part of one. */
+    private startsRun(): boolean {
+        const last = this.foldables.findLast((f) => f.foldStep().kind !== "silent")?.kind;
+        return last !== "tool" && last !== "thinking";
+    }
+
+    /** A live turn started streaming into this transcript. */
+    beginTurn(): void {
+        this.turnActive = true;
+    }
+
+    /** The live turn ended — its last run reads "Worked for", not "Working for". */
+    endTurn(): void {
+        this.turnActive = false;
+        this.clock.closeThought(Date.now());
     }
 
     private addFoldable(entry: Foldable | null): void {
@@ -285,8 +327,10 @@ export class ChatHistory extends Container {
         this.live.finish(stopReason);
     }
 
-    addToolCall(toolName: string, toolCallId: string, args: Record<string, unknown>): void {
+    /** A tool call. `startedAt` is replay's stored start; live it is now. */
+    addToolCall(toolName: string, toolCallId: string, args: Record<string, unknown>, startedAt = Date.now()): void {
         if (this.toolCalls.fillArgs(toolCallId, args)) return;
+        const clock = this.clock.startTool(toolCallId, this.startsRun(), startedAt);
         this.live.closeWithToolCall(toolCallId, toolName, args);
 
         const comp = new ToolExecutionComponent(toolName, args, this.tui, this.cwd);
@@ -296,7 +340,7 @@ export class ChatHistory extends Container {
         this.expansion.trackTool(comp);
         this.tail.addChild(comp);
         this.toolCalls.track(toolCallId, comp);
-        this.foldables.push(toolFoldable(comp));
+        this.foldables.push(toolFoldable(comp, clock));
     }
 
     /** Live status line in the tool title (subagent: current tool name). */
@@ -339,7 +383,9 @@ export class ChatHistory extends Container {
         this.toolCalls.updateProgress(toolCallId, text);
     }
 
-    addToolResult(toolCallId: string, output: unknown, isError = false): void {
+    /** A call's result. `endedAt` is replay's stored end; live it is now. */
+    addToolResult(toolCallId: string, output: unknown, isError = false, endedAt = Date.now()): void {
+        this.clock.endTool(toolCallId, endedAt);
         this.toolCalls.complete(toolCallId, output, isError);
     }
 

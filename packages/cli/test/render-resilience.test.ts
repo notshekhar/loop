@@ -35,11 +35,17 @@ afterAll(() => {
     rmSync(process.env.LOOP_AGENT_DIR!, { recursive: true, force: true });
 });
 
-/** Make the next render of `target` throw, whatever it is. */
-function poison(target: { render(width: number): string[] }, message = "poisoned entry"): void {
-    target.render = () => {
+/** Make the next render of `target` throw, whatever it is — and however it
+ * is drawn (a call inside a run draws through `renderBelowHeader`). */
+function poison(
+    target: { render(width: number): string[]; renderBelowHeader?(width: number): string[] },
+    message = "poisoned entry",
+): void {
+    const fail = () => {
         throw new Error(message);
     };
+    target.render = fail;
+    if (target.renderBelowHeader) target.renderBelowHeader = fail;
 }
 
 describe("one entry cannot take the transcript down", () => {

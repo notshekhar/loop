@@ -2,9 +2,24 @@ import type { DesktopBridge } from "@loop/contracts";
 import { safeErrorLogAttributes } from "@loop/runtime/errors";
 import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { applyPalette, type ThemePalette } from "../themes/palette";
 
-const ThemePreference = Schema.Literals(["light", "dark", "system"]);
+const ThemePreference = Schema.Literals(["light", "dark", "system", "cursor-dark"]);
 type Theme = typeof ThemePreference.Type;
+type Appearance = "light" | "dark" | "system";
+
+/** What the OS and the `dark` class see: a palette theme is dark underneath. */
+function appearanceOf(theme: Theme): Appearance {
+  return theme === "cursor-dark" ? "dark" : theme;
+}
+
+function paletteOf(theme: Theme): ThemePalette | null {
+  return theme === "cursor-dark" ? "cursor-dark" : null;
+}
+
+function isTheme(value: string | null): value is Theme {
+  return value === "light" || value === "dark" || value === "system" || value === "cursor-dark";
+}
 type ThemeSnapshot = {
   theme: Theme;
   systemDark: boolean;
@@ -53,7 +68,7 @@ export const isDesktopThemeSyncError = Schema.is(DesktopThemeSyncError);
 
 let listeners: Array<() => void> = [];
 let lastSnapshot: ThemeSnapshot | null = null;
-let lastDesktopTheme: Theme | null = null;
+let lastDesktopTheme: Appearance | null = null;
 let lastAppliedTheme: ThemeSnapshot | null = null;
 let themeStorageReadFailure: ThemeStorageError | null = null;
 
@@ -81,7 +96,7 @@ export function readThemePreference(): Theme {
       cause,
     });
   }
-  if (raw === "light" || raw === "dark" || raw === "system") return raw;
+  if (isTheme(raw)) return raw;
   return DEFAULT_THEME_SNAPSHOT.theme;
 }
 
@@ -176,19 +191,21 @@ export function syncBrowserChromeTheme() {
 function applyTheme(theme: Theme, suppressTransitions = false) {
   if (typeof document === "undefined" || typeof window === "undefined") return;
   const systemDark = theme === "system" ? getSystemDark() : false;
+  const appearance = appearanceOf(theme);
   if (lastAppliedTheme?.theme === theme && lastAppliedTheme.systemDark === systemDark) {
-    syncDesktopTheme(theme);
+    syncDesktopTheme(appearance);
     return;
   }
 
   if (suppressTransitions) {
     document.documentElement.classList.add("no-transitions");
   }
-  const isDark = theme === "dark" || (theme === "system" && systemDark);
+  const isDark = appearance === "dark" || (appearance === "system" && systemDark);
   document.documentElement.classList.toggle("dark", isDark);
+  applyPalette(paletteOf(theme));
   lastAppliedTheme = { theme, systemDark };
   syncBrowserChromeTheme();
-  syncDesktopTheme(theme);
+  syncDesktopTheme(appearance);
   if (suppressTransitions) {
     // Force a reflow so the no-transitions class takes effect before removal
     // oxlint-disable-next-line no-unused-expressions
@@ -201,7 +218,7 @@ function applyTheme(theme: Theme, suppressTransitions = false) {
 
 export async function syncDesktopThemePreference(
   bridge: DesktopThemeBridge,
-  theme: Theme,
+  theme: Appearance,
 ): Promise<void> {
   try {
     await bridge.setTheme(theme);
@@ -210,7 +227,7 @@ export async function syncDesktopThemePreference(
   }
 }
 
-export function syncDesktopTheme(theme: Theme) {
+export function syncDesktopTheme(theme: Appearance) {
   if (typeof window === "undefined") return;
   const bridge = window.desktopBridge;
   if (!bridge || typeof bridge.setTheme !== "function" || lastDesktopTheme === theme) {
@@ -287,8 +304,9 @@ export function useTheme() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const theme = snapshot.theme;
 
+  const appearance = appearanceOf(theme);
   const resolvedTheme: "light" | "dark" =
-    theme === "system" ? (snapshot.systemDark ? "dark" : "light") : theme;
+    appearance === "system" ? (snapshot.systemDark ? "dark" : "light") : appearance;
 
   const setTheme = useCallback((next: Theme) => {
     if (typeof window === "undefined") return;

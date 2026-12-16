@@ -1,22 +1,18 @@
 /**
- * The verb-group vocabulary — how a run of tool rows becomes one honest line
- * of English: `Read 1 skill, Listed 2 dirs, Searched 1 pattern · 1 failed`.
+ * The verb-group vocabulary — how a run of thoughts and tool calls becomes the
+ * tail of one header line: `2 thoughts, 3 files, 1 search · 1 failed`.
  *
  * Ported from grok-build (`blocks/tool/mod.rs`), including the distinction
  * that makes the whole thing work: a tool is classified into a KIND, and the
- * kind decides both the grammar and whether a run of them folds into a header.
+ * kind decides both the noun it is counted by and whether a run of them folds
+ * into a header. The header says what TIME it is ("Working for 12s", "Worked
+ * for 18s"), so the counts carry no tense of their own.
  *
  * Everything folds — reads, listings, searches, fetches, subagents, commands,
  * edits, and third-party calls — because a run's individual detail is noise you
- * can open the header to get back. The one exception is `plan`: a document the
- * rest of the turn is judged against, never reduced to a count.
- *
- * This is where loop parts from grok, deliberately. grok folds only calls that
- * LOOK and keeps commands and edits as rows; loop folds them too, and keeps
- * grok's distinction for one moment only — while a call is RUNNING. A looking
- * call folds live (the header counts it as it lands); an acting one keeps its
- * row until it finishes, so a command's output can be watched as it runs.
- * See {@link foldsWhileRunning}.
+ * can open the header to get back. The exceptions are the things a user reads
+ * rather than skims: a `plan`, a custom `ui`, and the team rows (`spawn`,
+ * `wait`, `report`) a thread team is followed by.
  *
  * ## Tools we did not write
  *
@@ -37,94 +33,74 @@
  * removed because it produced both of the failures grouping is supposed to
  * avoid. Folding became a lottery on how a server had spelled things —
  * `sentry__list_errors` folded, `sentry__get_error` did not, from one server in
- * one run — and when it did fire it borrowed the BUILTIN's NOUN along with the
- * verb, so a run of Sentry lookups rendered as "Listed 2 dirs". A verb travels
- * to a third-party tool; the noun it was paired with does not. Saying "Called 2
- * MCP tools" knows less and claims exactly that much.
+ * one run — and when it did fire it borrowed the BUILTIN's NOUN along with it,
+ * so a run of Sentry lookups rendered as "2 dirs". Saying "2 MCP calls" knows
+ * less and claims exactly that much.
  */
 
-/** A kind's grammar: tense-aware verb plus a singular/plural noun. */
+/** A kind's grammar: the noun a run counts it by. */
 export interface VerbGroupKind {
-    /** Shown once the calls have finished ("Read"). */
-    past: string;
-    /** Shown while any member is still running ("Reading"). */
-    present: string;
     nounOne: string;
     nounMany: string;
     /**
-     * Whether a run of these collapses into a header on its own. False keeps
-     * the rows visible; the kind is still used to NAME them inside a header
-     * that hides them for another reason.
+     * Whether a call of this kind joins a run at all. False keeps it as its
+     * own row and ends the run around it.
      */
     folds: boolean;
 }
 
 const KIND = {
-    file: { past: "Read", present: "Reading", nounOne: "file", nounMany: "files", folds: true },
-    skill: { past: "Read", present: "Reading", nounOne: "skill", nounMany: "skills", folds: true },
-    dir: { past: "Listed", present: "Listing", nounOne: "dir", nounMany: "dirs", folds: true },
-    search: { past: "Searched", present: "Searching", nounOne: "pattern", nounMany: "patterns", folds: true },
-    web: { past: "Fetched", present: "Fetching", nounOne: "website", nounMany: "websites", folds: true },
-    memory: { past: "Searched", present: "Searching", nounOne: "memory", nounMany: "memories", folds: true },
-    subagent: { past: "Ran", present: "Running", nounOne: "subagent", nounMany: "subagents", folds: true },
-    data: { past: "Queried", present: "Querying", nounOne: "datasource", nounMany: "datasources", folds: true },
-
-    // Everything below ACTS. It folds once finished like everything else, but
-    // keeps its row while it runs (see foldsWhileRunning).
-    todo: { past: "Updated", present: "Updating", nounOne: "todo list", nounMany: "todo lists", folds: true },
-    artifact: { past: "Created", present: "Creating", nounOne: "artifact", nounMany: "artifacts", folds: true },
-    command: { past: "Ran", present: "Running", nounOne: "command", nounMany: "commands", folds: true },
+    file: { nounOne: "file", nounMany: "files", folds: true },
+    skill: { nounOne: "skill", nounMany: "skills", folds: true },
+    dir: { nounOne: "dir", nounMany: "dirs", folds: true },
+    search: { nounOne: "search", nounMany: "searches", folds: true },
+    web: { nounOne: "fetch", nounMany: "fetches", folds: true },
+    memory: { nounOne: "memory lookup", nounMany: "memory lookups", folds: true },
+    subagent: { nounOne: "subagent", nounMany: "subagents", folds: true },
+    data: { nounOne: "query", nounMany: "queries", folds: true },
+    todo: { nounOne: "todo update", nounMany: "todo updates", folds: true },
+    artifact: { nounOne: "artifact", nounMany: "artifacts", folds: true },
+    command: { nounOne: "command", nounMany: "commands", folds: true },
     // Code Mode's `code` tool: a script whose own calls draw as their own rows.
-    script: { past: "Ran", present: "Running", nounOne: "script", nounMany: "scripts", folds: true },
-
+    script: { nounOne: "script", nounMany: "scripts", folds: true },
     // Reading or killing a background shell — the noun is the shell, not the
     // command it is running (that row was already printed when it started).
-    shell: { past: "Checked", present: "Checking", nounOne: "shell", nounMany: "shells", folds: true },
+    shell: { nounOne: "shell check", nounMany: "shell checks", folds: true },
 
     // Tools we did not write, named by the only thing we reliably know about
-    // them — where they came from. We cannot know that they only look, so they
-    // count as acting while they run; see the layering note above.
-    mcp: { past: "Called", present: "Calling", nounOne: "MCP tool", nounMany: "MCP tools", folds: true },
-    extension: {
-        past: "Called",
-        present: "Calling",
-        nounOne: "extension tool",
-        nounMany: "extension tools",
-        folds: true,
-    },
+    // them — where they came from; see the layering note above.
+    mcp: { nounOne: "MCP call", nounMany: "MCP calls", folds: true },
+    extension: { nounOne: "extension call", nounMany: "extension calls", folds: true },
 
-    edit: { past: "Edited", present: "Editing", nounOne: "file", nounMany: "files", folds: true },
+    edit: { nounOne: "edit", nounMany: "edits", folds: true },
 
-    // A question folds only once it has been ANSWERED — while it waits on the
-    // user it is running, and a running question is an acting call, so it
-    // keeps its row. Settled, it joins the run carrying the answer in its
-    // receipt.
-    ask: { past: "Asked", present: "Asking", nounOne: "question", nounMany: "questions", folds: true },
+    // A question folds once ANSWERED, carrying the answer in its receipt;
+    // while it waits on the user it is running, and so stays on screen.
+    ask: { nounOne: "question", nounMany: "questions", folds: true },
 
     // A custom UI is something to LOOK at — a table, a chart, the form the
     // user just filled in. Folded into a count it would be a UI nobody sees.
-    ui: { past: "Showed", present: "Showing", nounOne: "UI", nounMany: "UIs", folds: false },
+    ui: { nounOne: "UI", nounMany: "UIs", folds: false },
 
-    // A plan is the exception that stays: unlike a question it is not answered
-    // and done with — it is a document the user goes back and re-reads while
-    // the work proceeds against it, and it renders as full markdown rather
-    // than a row (isPlanSurface). Folding it into a count would hide the one
-    // thing on screen that the rest of the turn is judged against.
-    plan: { past: "Planned", present: "Planning", nounOne: "plan", nounMany: "plans", folds: false },
+    // A plan is a document the user goes back and re-reads while the work
+    // proceeds against it, and it renders as full markdown rather than a row
+    // (isPlanSurface). Folding it into a count would hide the one thing on
+    // screen that the rest of the turn is judged against.
+    plan: { nounOne: "plan", nounMany: "plans", folds: false },
 
     // Thread teams (core teams/). Starting threads, waiting on them and a
     // thread's report are what the user follows a team by — each keeps its
     // own row. Messages and board notes are chatter between threads and fold
     // like any other run.
-    spawn: { past: "Started", present: "Starting", nounOne: "thread team", nounMany: "thread teams", folds: false },
-    wait: { past: "Waited for", present: "Waiting for", nounOne: "the team", nounMany: "the team", folds: false },
-    report: { past: "Reported", present: "Reporting", nounOne: "to the lead", nounMany: "to the lead", folds: false },
-    message: { past: "Messaged", present: "Messaging", nounOne: "teammate", nounMany: "teammates", folds: true },
-    board: { past: "Updated", present: "Updating", nounOne: "team board", nounMany: "team board", folds: true },
+    spawn: { nounOne: "thread team", nounMany: "thread teams", folds: false },
+    wait: { nounOne: "team wait", nounMany: "team waits", folds: false },
+    report: { nounOne: "report", nounMany: "reports", folds: false },
+    message: { nounOne: "message", nounMany: "messages", folds: true },
+    board: { nounOne: "board update", nounMany: "board updates", folds: true },
 
     // The threads tool (core threads/): finding, starting, messaging and
     // reading other threads. Chatter like team mail, so it folds.
-    thread: { past: "Worked with", present: "Working with", nounOne: "thread", nounMany: "threads", folds: true },
+    thread: { nounOne: "thread call", nounMany: "thread calls", folds: true },
 } as const satisfies Record<string, VerbGroupKind>;
 
 export type VerbGroupKindId = keyof typeof KIND;
@@ -214,62 +190,42 @@ export function kindOf(toolName: string): VerbGroupKind {
     return KIND[kindIdOf(toolName)];
 }
 
-/** Whether a run of this tool collapses into a group header on its own. */
+/** Whether a call of this tool joins a run at all. */
 export function foldsEagerly(toolName: string): boolean {
     return kindOf(toolName).folds;
 }
 
-/**
- * The kinds that only LOOK. A read, a search, a listing, a fetch, a skill, a
- * subagent, a query: how the agent finds its way, never what it did.
- */
-const LOOKING: ReadonlySet<VerbGroupKindId> = new Set(["file", "skill", "dir", "search", "web", "memory", "subagent", "data"]);
+/** One entry a run counts: a thought, or a tool call. */
+export type GroupMember = { kind: "thought" } | { kind: "tool"; toolName: string; isError: boolean };
+
+const THOUGHT = { nounOne: "thought", nounMany: "thoughts" } as const;
 
 /**
- * Whether a call folds into its run while it is still RUNNING.
+ * The counts in a run's header: one segment per kind in first-seen order,
+ * joined with ", " — `2 thoughts, 3 files, 1 command` — plus how many calls
+ * failed.
  *
- * A looking call does, as in grok: the header counts it as it lands
- * ("Reading 3 files") and the transcript holds still. An acting call — a
- * command, an edit, a question, anything we did not write — keeps its own row
- * until it finishes, because its live output is the thing you are watching,
- * and folds into the run the moment it lands.
+ * Kinds are bucketed rather than tools, so `grep` + `glob` merge into one
+ * "2 searches" while `read` + `skill` stay two honest segments.
  */
-export function foldsWhileRunning(toolName: string): boolean {
-    return LOOKING.has(kindIdOf(toolName));
-}
-
-export interface GroupMember {
-    toolName: string;
-    isError: boolean;
-    isRunning: boolean;
-}
-
-/**
- * The aggregated header text for a run: one segment per kind in first-seen
- * order, joined with ", ", plus a failure suffix when any member failed.
- *
- * Kinds are bucketed rather than tools, so `read` + `skill` read as
- * "Read 2 files, Read 1 skill" — two honest segments — while `grep` + `glob`
- * merge into one "Searched 2 patterns". Tense follows the run: any member
- * still running makes the whole label present-tense, because the run as a
- * whole is still happening.
- */
-export function verbGroupLabel(members: GroupMember[]): { text: string; failed: number } {
-    const running = members.some((m) => m.isRunning);
-    const order: VerbGroupKindId[] = [];
-    const counts = new Map<VerbGroupKindId, number>();
+export function runCountLabel(members: readonly GroupMember[]): { text: string; failed: number } {
+    const order: string[] = [];
+    const counts = new Map<string, { n: number; nounOne: string; nounMany: string }>();
     let failed = 0;
     for (const m of members) {
-        const id = kindIdOf(m.toolName);
-        if (!counts.has(id)) order.push(id);
-        counts.set(id, (counts.get(id) ?? 0) + 1);
-        if (m.isError) failed++;
+        const id = m.kind === "thought" ? "thought" : kindIdOf(m.toolName);
+        const bucket = counts.get(id);
+        if (bucket) bucket.n++;
+        else {
+            order.push(id);
+            counts.set(id, { n: 1, ...(m.kind === "thought" ? THOUGHT : KIND[id as VerbGroupKindId]) });
+        }
+        if (m.kind === "tool" && m.isError) failed++;
     }
     const text = order
         .map((id) => {
-            const kind = KIND[id];
-            const n = counts.get(id)!;
-            return `${running ? kind.present : kind.past} ${n} ${n === 1 ? kind.nounOne : kind.nounMany}`;
+            const { n, nounOne, nounMany } = counts.get(id)!;
+            return `${n} ${n === 1 ? nounOne : nounMany}`;
         })
         .join(", ");
     return { text, failed };

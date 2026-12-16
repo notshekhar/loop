@@ -12,6 +12,7 @@ import {
 } from "@notshekhar/loop-core";
 import type { ChatHistory } from "./components/chat-history";
 import type { TodoPanel } from "./components/todo-panel";
+import { ReplayTimes, type TimedStep } from "@notshekhar/loop-core";
 
 /** AI-SDK content part shapes we replay from persisted assistant/tool messages. */
 interface ReplayPart {
@@ -89,7 +90,8 @@ export function renderBranchEntries(
     const flushSubagents = (): void => {
         for (const e of pendingSubagents) {
             const id = `replay-task-${e.ts}`;
-            history.addToolCall("task", id, { agent: e.agent, prompt: e.prompt });
+            // Saved when the subagent finished; it ran for its recorded duration before that.
+            history.addToolCall("task", id, { agent: e.agent, prompt: e.prompt }, e.ts - (e.durationMs ?? 0));
             const stats =
                 e.steps !== undefined || e.durationMs !== undefined || e.usage?.usd !== undefined
                     ? { steps: e.steps, durationMs: e.durationMs, usd: e.usage?.usd }
@@ -97,6 +99,8 @@ export function renderBranchEntries(
             history.addToolResult(
                 id,
                 e.activity || stats ? { history: e.activity ?? [], report: e.result, stats } : e.result,
+                false,
+                e.ts,
             );
         }
         pendingSubagents.length = 0;
@@ -129,6 +133,7 @@ export function renderBranchEntries(
         }
     };
 
+    const times = new ReplayTimes();
     for (const e of path) {
         if (e.type === "message") {
             const currentMessageIndex = messageIndex++;
@@ -148,29 +153,36 @@ export function renderBranchEntries(
                 history.addUser(String(e.content ?? ""), e.ts);
             } else if (e.role === "assistant") {
                 history.ensureAssistant(provider, modelId, e.ts);
-                // Persisted per-reasoning-part durations, in part order — so
-                // "Thought for Xs" survives resume.
-                const reasoningMs = [...((e as { reasoningMs?: number[] }).reasoningMs ?? [])];
+                const parts = Array.isArray(e.content) ? (e.content as ReplayPart[]) : [];
+                // Persisted per-reasoning-part durations ("Thought for Xs") and
+                // step timing, read in part order.
+                const step = times.step(
+                    e as TimedStep,
+                    parts.flatMap((p) => (p.type === "tool-call" && p.toolCallId ? [p.toolCallId] : [])),
+                );
                 // Structured content (text + tool-call parts) replays the tool
                 // boxes; legacy string content is plain assistant text.
                 if (Array.isArray(e.content)) {
-                    for (const part of e.content as ReplayPart[]) {
+                    for (const part of parts) {
                         if (part.type === "text" && part.text) {
-                            history.appendAssistantDelta(part.text, provider, modelId);
+                            history.appendAssistantDelta(part.text, provider, modelId, step.textAt());
                         } else if (part.type === "reasoning" && part.text) {
-                            history.appendAssistantThinking(part.text, provider, modelId, reasoningMs.shift());
+                            const thought = step.nextThought();
+                            history.appendAssistantThinking(part.text, provider, modelId, thought.durationMs, thought.at);
                         } else if (part.type === "tool-call" && part.toolCallId) {
+                            const startedAt = step.toolStart(part.toolCallId);
                             history.addToolCall(
                                 part.toolName ?? "tool",
                                 part.toolCallId,
                                 (part.input ?? {}) as Record<string, unknown>,
+                                startedAt,
                             );
                             const run = part.toolName === CODE_TOOL_NAME ? codeRuns.get(part.toolCallId) : undefined;
-                            if (run) replayCodeRun(history, run);
+                            if (run) replayCodeRun(history, run, startedAt);
                         }
                     }
                 } else {
-                    history.appendAssistantDelta(String(e.content ?? ""), provider, modelId);
+                    history.appendAssistantDelta(String(e.content ?? ""), provider, modelId, step.textAt());
                 }
                 history.finishAssistant();
                 flushSubagents(); // this step's task boxes follow its text
@@ -180,11 +192,13 @@ export function renderBranchEntries(
                     for (const part of e.content as ReplayPart[]) {
                         if (part.type === "tool-result" && part.toolCallId) {
                             const isError = part.output?.type === "error-text" || part.output?.type === "error-json";
-                            history.addToolResult(part.toolCallId, part.output ?? "", isError);
+                            const endedAt = times.toolEnd(part.toolCallId, e.ts);
+                            history.addToolResult(part.toolCallId, part.output ?? "", isError, endedAt);
                         }
                     }
                 }
             }
+            times.noteRow(e.ts);
         } else if (e.type === "subagent") {
             pendingSubagents.push(e);
         } else if (e.type === "branch-summary" && e.summary) {
@@ -211,11 +225,15 @@ function codeRunsOn(path: Entry[]): Map<string, CodeRunPayload> {
     return runs;
 }
 
-/** A script's calls, drawn as the rows they were live: right under its Code row. */
-function replayCodeRun(history: ChatHistory, run: CodeRunPayload): void {
+/**
+ * A script's calls, drawn as the rows they were live: right under its Code
+ * row. Their own times were never stored; they sit at the script's start so
+ * they never stretch its run's time.
+ */
+function replayCodeRun(history: ChatHistory, run: CodeRunPayload, at: number): void {
     for (const call of run.calls) {
-        history.addToolCall(call.toolName, call.id, (call.input ?? {}) as Record<string, unknown>);
-        if (call.error !== undefined) history.addToolResult(call.id, call.error, true);
-        else history.addToolResult(call.id, call.output ?? "");
+        history.addToolCall(call.toolName, call.id, (call.input ?? {}) as Record<string, unknown>, at);
+        if (call.error !== undefined) history.addToolResult(call.id, call.error, true, at);
+        else history.addToolResult(call.id, call.output ?? "", false, at);
     }
 }

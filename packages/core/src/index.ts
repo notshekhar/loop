@@ -48,3 +48,6 @@ export * from "./extensions";
 export * from "./telegram";
 export * from "./gateway";
 export * from "./notifications/sound";
+// How long a run of work took — shared by the terminal's live transcript and
+// replay with the transcript the desktop app reads (transcript/run-times.ts).
+export { ReplayTimes, StepTimes, runElapsedMs, type EntryClock, type TimedStep } from "./transcript/run-times";

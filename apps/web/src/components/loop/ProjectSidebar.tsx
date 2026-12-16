@@ -29,7 +29,7 @@
  * See `sidebarThreads.logic.ts` for the classification both this and the
  * focused sidebar run on.
  */
-import { LoadMoreSentinel } from "./LoadMoreSentinel";
+import { SessionListEnd } from "./SessionListEnd";
 import { useSessionPaging } from "../../loop/useSessionPaging";
 import { scopeProjectRef } from "@loop/runtime/environment";
 import {
@@ -157,16 +157,12 @@ const ProjectThreadList = memo(function ProjectThreadList({
               row={row}
             />
           ))}
-          {remaining > 0 || sessionPaging.hasMore || sessionPaging.loading ? (
-            <LoadMoreSentinel
-              itemCount={settled.length}
-              loading={sessionPaging.loading}
-              onVisible={() => {
-                if (remaining > 0) onShowMoreSettled();
-                else if (sessionPaging.hasMore) sessionPaging.loadMore();
-              }}
-            />
-          ) : null}
+          <SessionListEnd
+            hidden={remaining}
+            paging={sessionPaging}
+            reveal={onShowMoreSettled}
+            shown={settled.length}
+          />
         </>
       ) : null}
     </div>

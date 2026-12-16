@@ -10,15 +10,18 @@
  * takes part in a run right now ({@link FoldParticipant}) — so a new kind of
  * row joins the fold pass by answering that one question.
  */
-import { verbGroupLabel, type GroupMember } from "../ui/verb-group";
+import { runCountLabel, type GroupMember } from "../ui/verb-group";
 import { computeFolds, type FoldRole, type FoldSpan, type RunStep } from "../transcript-folds";
+import { runElapsedMs, type EntryClock } from "@notshekhar/loop-core";
 
 /** How one transcript entry takes part in a run, asked fresh every render. */
 export interface FoldParticipant {
     /** Its role right now — a call's changes as it runs, finishes, or opens. */
     foldStep(): RunStep;
-    /** What it contributes to a header's label. Tool calls only. */
+    /** What it contributes to a header's counts — thoughts and tool calls. */
     member?(): GroupMember;
+    /** When it started and stopped, for the header's time. */
+    clock?: EntryClock;
 }
 
 /** One position in the transcript's order: an entry, or a visible row that
@@ -27,9 +30,13 @@ export type FoldSlot = FoldParticipant | null;
 
 /** A run's header row, ready to draw. */
 export interface FoldHeader {
-    readonly label: string;
+    /** The run is still going: a member is running, or it is the end of a turn still in progress. */
+    readonly working: boolean;
+    /** How long it took (or has taken so far); undefined when that was never recorded. */
+    readonly elapsedMs: number | undefined;
+    /** `2 thoughts, 3 files, 1 command`. */
+    readonly counts: string;
     readonly failed: number;
-    readonly running: boolean;
     readonly open: boolean;
 }
 
@@ -41,10 +48,15 @@ export class FoldView {
         private readonly spans: readonly FoldSpan[],
         private readonly roles: ReadonlyMap<FoldParticipant, FoldRole>,
         private readonly indexOf: ReadonlyMap<FoldParticipant, number>,
+        private readonly turnActive: boolean,
     ) {}
 
-    /** Run the fold pass over the transcript's current order. */
-    static compute(slots: readonly FoldSlot[], openFolds: OpenFolds): FoldView {
+    /**
+     * Run the fold pass over the transcript's current order. `turnActive`
+     * says a turn is still streaming into it, so the run it ends on is still
+     * being worked on even between two steps, when nothing is running.
+     */
+    static compute(slots: readonly FoldSlot[], openFolds: OpenFolds, turnActive = false): FoldView {
         const participantsIn = (start: number, end: number): FoldParticipant[] =>
             slots.slice(start, end).filter((s): s is FoldParticipant => s !== null);
         const layout = computeFolds(
@@ -58,7 +70,7 @@ export class FoldView {
             roles.set(slot, layout.roles[i]);
             indexOf.set(slot, i);
         });
-        return new FoldView(slots, layout.spans, roles, indexOf);
+        return new FoldView(slots, layout.spans, roles, indexOf, turnActive);
     }
 
     roleOf(entry: FoldParticipant): FoldRole {
@@ -93,16 +105,21 @@ export class FoldView {
     }
 
     /**
-     * The header's label counts the run's MEMBERS ("Read 3 files, Ran 1
-     * command"); an opened call keeps its own rows and is not what the header
-     * describes.
+     * The header counts everything the run covers ("2 thoughts, 3 files"),
+     * opened entries too — opening one call must not change what its run says
+     * it did. Its time covers every entry likewise.
      */
-    header(span: FoldSpan): FoldHeader {
-        const members = this.entriesOf(span)
-            .filter((e) => e.foldStep().kind === "member")
-            .flatMap((e) => (e.member ? [e.member()] : []));
-        const { text, failed } = verbGroupLabel(members);
-        return { label: text, failed, running: span.running, open: span.open };
+    header(span: FoldSpan, now = Date.now()): FoldHeader {
+        const entries = this.entriesOf(span);
+        const { text, failed } = runCountLabel(entries.flatMap((e) => (e.member ? [e.member()] : [])));
+        const working = span.running || (this.turnActive && this.endsTranscript(span));
+        const clocks = entries.flatMap((e) => (e.clock ? [e.clock] : []));
+        return { working, elapsedMs: runElapsedMs(clocks, working, now), counts: text, failed, open: span.open };
+    }
+
+    /** Nothing after the run ends it: it is where the transcript currently stops. */
+    private endsTranscript(span: FoldSpan): boolean {
+        return this.slots.slice(span.end).every((s) => s !== null && s.foldStep().kind !== "break");
     }
 }
 

@@ -7,3 +7,12 @@ export { createUiTool, isUiToolOffered, uiInputSchema, type UiToolContext } from
 export type { ActionBinding as UiActionBinding, Spec as UiSpec, StateModel as UiStateModel, UIElement as UiElement } from "@json-render/core";
 export { resolveUiTree, type UiNode } from "./resolve";
 export { parseStreamingUiArgs, previewUiSpec } from "./preview";
+export {
+    animationSettled,
+    animationValues,
+    checkUiAnimation,
+    frameIntervalMs,
+    splitAnimation,
+    type UiAnimation,
+    type UiAnimationCheck,
+} from "./animate";

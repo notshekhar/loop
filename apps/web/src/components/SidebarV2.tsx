@@ -158,7 +158,7 @@ import { Input } from "./ui/input";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
 import { SidebarContent, SidebarGroup, SidebarMenuButton, useSidebar } from "./ui/sidebar";
-import { LoadMoreSentinel } from "./loop/LoadMoreSentinel";
+import { SessionListEnd } from "./loop/SessionListEnd";
 import { useSessionPaging } from "../loop/useSessionPaging";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { ComputerPicker, useScopedSidebarEntities } from "./sidebar/ComputerPicker";
@@ -3051,13 +3051,11 @@ export default function SidebarV2() {
                 {settledShelfExpanded &&
                 (hiddenSettledCount > 0 || sessionPaging.hasMore || sessionPaging.loading) ? (
                   <li className="list-none">
-                    <LoadMoreSentinel
-                      itemCount={renderedSettledThreads.length + activeThreads.length}
-                      loading={sessionPaging.loading}
-                      onVisible={() => {
-                        if (hiddenSettledCount > 0) showMoreSettled();
-                        else if (sessionPaging.hasMore) sessionPaging.loadMore();
-                      }}
+                    <SessionListEnd
+                      hidden={hiddenSettledCount}
+                      paging={sessionPaging}
+                      reveal={showMoreSettled}
+                      shown={renderedSettledThreads.length + activeThreads.length}
                     />
                   </li>
                 ) : null}

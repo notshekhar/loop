@@ -601,7 +601,7 @@ describe("buildThreadFeed", () => {
       icon: "command",
       toolLike: true,
       status: over.isError ? "failure" : "success",
-      loopTool: { name, isError: over.isError ?? false, isPartial: over.isPartial ?? false },
+      runItem: { kind: "tool", tool: { name, isError: over.isError ?? false, isPartial: over.isPartial ?? false } },
     });
     const group = (...activities: ThreadFeedActivity[]): ThreadFeedEntry[] => [
       { type: "activity-group", id: "g", createdAt: activities[0]!.createdAt, turnId: null, activities },
@@ -614,7 +614,17 @@ describe("buildThreadFeed", () => {
         new Set(),
       );
       expect(presented).toHaveLength(1);
-      expect(presented[0]).toMatchObject({ type: "work-toggle", label: "Read 2 files, Listed 1 dir", expanded: false });
+      expect(presented[0]).toMatchObject({ type: "work-toggle", label: "Worked · 2 files, 1 dir", expanded: false });
+    });
+
+    it("counts thoughts in the run and times it from its clocks", () => {
+      const thought: ThreadFeedActivity = {
+        ...call("t0", "read"),
+        runItem: { kind: "thought", streaming: false, clock: { start: 1_000, end: 4_000 } },
+      };
+      const read = { ...call("c1", "read"), runItem: { kind: "tool" as const, tool: { name: "read", isError: false, isPartial: false }, clock: { start: 4_000, end: 19_000 } } };
+      const presented = deriveThreadFeedPresentation(group(thought, read), null, new Set());
+      expect(presented[0]).toMatchObject({ type: "work-toggle", label: "Worked for 18s · 1 thought, 1 file" });
     });
 
     it("opens to the calls, under their header", () => {
@@ -623,13 +633,14 @@ describe("buildThreadFeed", () => {
       expect(presented.map((e) => e.id)).toEqual(["work-toggle:run:c1", "c1", "c2"]);
     });
 
-    it("never folds a call that is still running", () => {
+    it("keeps a running call on screen under its working header", () => {
       const presented = deriveThreadFeedPresentation(
         group(call("c1", "read"), call("c2", "bash", { isPartial: true })),
         null,
         new Set(),
       );
       expect(presented.map((e) => e.type)).toEqual(["work-toggle", "activity-group"]);
+      expect(presented[0]).toMatchObject({ label: "Working · 1 file, 1 command" });
       expect(presented[1]!.id).toBe("c2");
     });
 

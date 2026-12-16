@@ -113,6 +113,7 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
+import { CustomUiSetting } from "./CustomUiSetting";
 import { ProjectFavicon } from "../ProjectFavicon";
 const THEME_OPTIONS = [
   {
@@ -126,6 +127,10 @@ const THEME_OPTIONS = [
   {
     value: "dark",
     label: "Dark",
+  },
+  {
+    value: "cursor-dark",
+    label: "Cursor Dark",
   },
 ] as const;
 
@@ -894,9 +899,8 @@ export function AppearanceSettingsPanel() {
             <Select
               value={theme}
               onValueChange={(value) => {
-                if (value === "system" || value === "light" || value === "dark") {
-                  setTheme(value);
-                }
+                const option = THEME_OPTIONS.find((candidate) => candidate.value === value);
+                if (option) setTheme(option.value);
               }}
             >
               <SelectTrigger className="w-full sm:w-40" aria-label="Theme preference">
@@ -1189,6 +1193,7 @@ export function GeneralSettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection title="General">
+        <CustomUiSetting />
         <SettingsRow
           {...searchableSetting("project-grouping")}
           description="Combine matching repositories across environments."

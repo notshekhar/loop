@@ -35,7 +35,9 @@ function drawPreview(args: Record<string, unknown>, width: number): string[] {
 export function createLiveUi(args: Record<string, unknown>): LiveUi | null {
     const checked = checkUiSpec(args.spec);
     if (!checked.ok) return null;
-    return new LiveUi(checked.spec, typeof args.title === "string" ? args.title : "UI");
+    const ui = new LiveUi(checked.spec, typeof args.title === "string" ? args.title : "UI");
+    if (checked.animation) ui.animate(checked.animation);
+    return ui;
 }
 
 /** Whether the row should still be showing a streaming preview rather than its live UI. */

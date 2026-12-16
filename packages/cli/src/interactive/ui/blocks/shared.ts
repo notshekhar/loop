@@ -76,6 +76,13 @@ export function railColors(ctx: RenderCtx): { running: string; success: string; 
 /** `0.5s` under 10s, `41s` under a minute, `1m23s` beyond. Branch on the
  * ROUNDED value — branching on the raw one printed "60s" and "1m00s" for
  * 119.7s (minutes floored raw, seconds rounded up past the boundary). */
+/** `41s` under a minute, `2m05s` beyond — compact enough for a title line. */
+export function formatTaskDuration(ms: number): string {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return `${s}s`;
+    return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+}
+
 export function fmtSeconds(ms: number): string {
     const s = Math.max(0, ms) / 1000;
     const tenth = Math.round(s * 10) / 10;

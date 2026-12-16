@@ -47,7 +47,7 @@ describe("lines land where they happened", () => {
             "Starting.",
             "error: mcp server disconnected",
             "hook: formatted 2 files",
-            "Ran 1 command",
+            "1 command",
             "Done.",
         );
         expect(start).toBeLessThan(error);

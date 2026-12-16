@@ -93,7 +93,8 @@ export class CoreHost extends EventEmitter {
       this.emit("stderr", `could not enter ${this.#cwd}: ${(error as Error).message}`);
     }
 
-    const server = new RpcServer();
+    // The desktop draws `ui` tool calls (apps/web LoopUiRow), so it offers the tool.
+    const server = new RpcServer({ uiSurface: true });
     const attached = server.attach({
       send: (message) => this.#receive(message as CoreMessage),
     });

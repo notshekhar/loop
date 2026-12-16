@@ -66,6 +66,7 @@ function foldLines(lines: string[], hint: string): string[] {
  * leading ANSI codes so bg-painted box lines aren't corrupted.
  */
 const LEADING_ANSI = /^(?:\x1b\[[0-9;]*m|\x1b\][^\x07]*\x07)*/;
+const ANSI_CODE = /\x1b\[[0-9;]*m|\x1b\][^\x07]*\x07/g;
 export function markSelectedLines(lines: string[]): string[] {
     // Every line gets the bar — including blank paragraph separators, so the
     // bar reads as one connected spine instead of dashes with gaps.
@@ -80,6 +81,12 @@ export function markSelectedLines(lines: string[]): string[] {
         // solid mark, so the heavier treatment costs it nothing.
         return prefix + verticalRuleSlot("selectionBorder", "▌") + rest.slice(rest.length > 0 ? 1 : 0);
     });
+}
+
+/** Whether a row is blank but for the selection bar — a block's opening gap,
+ * selected or not. */
+export function isBlankRow(line: string): boolean {
+    return line.replace(ANSI_CODE, "").replace(/▌/g, "").trim() === "";
 }
 
 /** `9:10 PM`, grok-style. */
@@ -411,6 +418,11 @@ export class AssistantMessageComponent extends Container {
                 this.invalidate();
             },
         };
+    }
+
+    /** Whether the thinking block at a content index is still streaming. */
+    isThinkingStreaming(index: number): boolean {
+        return this.isLiveBlock(index);
     }
 
     /** Is this the block the stream is currently writing into? Read through

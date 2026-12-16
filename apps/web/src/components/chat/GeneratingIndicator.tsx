@@ -2,14 +2,15 @@
  * The "still working" row at the end of a live turn.
  *
  * It used to be three 4px dots at 30% opacity — easy to miss, and identical
- * whether a turn had run for two seconds or two minutes. This is loop's own
- * mark instead: an infinity loop with a comet running its track, a light band
- * sweeping the label, and a rotating verb so a long turn still reads as alive.
+ * whether a turn had run for two seconds or two minutes. This is a glyph that
+ * breathes instead — a dot that blooms into a star and folds back — a light
+ * band sweeping the label, and a rotating verb so a long turn still reads as
+ * alive.
  *
  * Everything moves in CSS (`loop-gen-*` in index.css); React only swaps the
  * verb every few seconds. Reduced motion stills all of it.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -34,28 +35,30 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/** A dot blooming into a many-pointed star and folding back: one breath. */
+const GLYPH_FRAMES = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"] as const;
+const GLYPH_FRAME_MS = 120;
+
 /**
- * The ∞ track with a comet on it: a faint track, then three strokes of the
- * same brand blue that share one clock — a long faint trail, a shorter
- * brighter one, and the head — each lagging just enough to end exactly on the
- * head, so the tail fades out behind it. Path length is normalized to 100 so
- * the dash maths stays readable.
+ * The working glyph. Each frame is written straight into the text node — one
+ * glyph changing eight times a second must not be a React render each time —
+ * and reduced motion leaves the full star standing still.
  */
-export function LoopMark({ className }: { className?: string }) {
-  const path =
-    "M12 6 C9.5 2.2 3.5 2.2 3.5 6 C3.5 9.8 9.5 9.8 12 6 C14.5 2.2 20.5 2.2 20.5 6 C20.5 9.8 14.5 9.8 12 6 Z";
+export function LoopGlyph({ className }: { className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (prefersReducedMotion()) return;
+    let frame = 0;
+    const timer = window.setInterval(() => {
+      frame = (frame + 1) % GLYPH_FRAMES.length;
+      if (ref.current) ref.current.textContent = GLYPH_FRAMES[frame]!;
+    }, GLYPH_FRAME_MS);
+    return () => window.clearInterval(timer);
+  }, []);
   return (
-    <svg
-      aria-hidden
-      viewBox="0 0 24 12"
-      className={cn("loop-gen-mark h-3 w-6 shrink-0 overflow-visible", className)}
-      fill="none"
-    >
-      <path d={path} pathLength={100} className="loop-gen-track" />
-      <path d={path} pathLength={100} className="loop-gen-trail" />
-      <path d={path} pathLength={100} className="loop-gen-tail" />
-      <path d={path} pathLength={100} className="loop-gen-comet" />
-    </svg>
+    <span ref={ref} aria-hidden className={cn("loop-glyph", className)}>
+      {prefersReducedMotion() ? "✻" : GLYPH_FRAMES[0]}
+    </span>
   );
 }
 
@@ -92,7 +95,7 @@ export function GeneratingIndicator({
       aria-live="off"
       className="flex items-center gap-2.5 pt-1.5 pb-0.5 pl-1 text-xs tabular-nums"
     >
-      <LoopMark />
+      <LoopGlyph />
       {/* Each text run owns its shimmer: a light band clipped to glyphs only
           paints on the element that declares it, and the verb's slide-in
           transform would otherwise drop it out of a parent's. */}

@@ -9,7 +9,7 @@ import { DiffPoolReadyContext, useDiffDemand } from "./diffWorkerDemand";
 
 export class DiffWorkerError extends Schema.TaggedError<DiffWorkerError>()("DiffWorkerError", {
   operation: Schema.Literals(["create-worker", "get-render-options", "set-render-options"]),
-  themeName: Schema.Literals(["pierre-light", "pierre-dark"]),
+  themeName: Schema.Literals(["pierre-light", "pierre-dark", "cursor-dark"]),
   cause: Schema.Defect(),
 }) {
   override get message(): string {

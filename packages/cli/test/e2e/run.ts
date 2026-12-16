@@ -1891,8 +1891,8 @@ async function testCodeMode(): Promise<void> {
                 check(result.includes("sawNotes") && !result.includes("ALPHA"), "only what the script returned, not each call's output", result.slice(-600));
 
                 const live = screen();
-                check(/Ran 1 script/.test(live), "the code call folds as a script", s.screenRows());
-                check(/Read 1 file/.test(live) && /Ran 1 command/.test(live), "and its calls as their own rows", s.screenRows());
+                check(/Worked.* · 1 script/.test(live), "the code call folds as a script", s.screenRows());
+                check(/1 script, 1 file, 1 command/.test(live), "and its calls are counted beside it", s.screenRows());
 
                 const db = new Database(join(s.home, ".loop", "agent.db"), { readonly: true });
                 const row = db.query<{ pub_id: string }, []>("SELECT pub_id FROM sessions ORDER BY id DESC LIMIT 1").get();
@@ -1900,9 +1900,9 @@ async function testCodeMode(): Promise<void> {
                 await s.restart(["--session", row!.pub_id]);
                 await s.pump(6);
                 const replayed = screen();
-                check(/Ran 1 script/.test(replayed), "reopened, the script row is back", s.screenRows());
+                check(/Worked.* · 1 script/.test(replayed), "reopened, the script row is back", s.screenRows());
                 check(
-                    /Read 1 file/.test(replayed) && /Ran 1 command/.test(replayed) && /Edited 1 file/.test(replayed),
+                    /1 script, 1 file, 1 command, 1 edit/.test(replayed),
                     "with every call it made",
                     s.screenRows(),
                 );

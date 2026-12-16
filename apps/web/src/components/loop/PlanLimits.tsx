@@ -1,6 +1,11 @@
 /**
  * What is left of a coding agent's plan: a glance beside the context meter,
  * and the bars behind it, which the Usage page shows for every agent.
+ *
+ * The glance is quiet on purpose. It is a ring per plan window, drawn in the
+ * same family as the context ring beside it, and it only grows words when a
+ * window is running out — a composer that always reads "5h 34% Week 61%" is
+ * noise the user has to read past on every message.
  */
 import { cn } from "../../lib/utils";
 import {
@@ -18,6 +23,12 @@ const BAR_CLASS: Record<LimitTone, string> = {
   normal: "bg-muted-foreground/60",
   warning: "bg-warning",
   critical: "bg-destructive",
+};
+
+const RING_COLOR: Record<LimitTone, string> = {
+  normal: "color-mix(in oklab, var(--color-muted-foreground) 72%, transparent)",
+  warning: "var(--warning)",
+  critical: "var(--color-red-500)",
 };
 
 const TEXT_CLASS: Record<LimitTone, string> = {
@@ -81,6 +92,63 @@ export function AgentPlanLimits({ limits }: { readonly limits: PlanLimits }) {
   );
 }
 
+/** At most this many rings fit inside the 20px glance and stay readable. */
+const MAX_RINGS = 2;
+/** Outer radius matches the context ring's, so the two glances sit as a pair. */
+const OUTER_RADIUS = 9.75;
+const RING_STEP = 4.75;
+const RING_WIDTH = 2.75;
+
+/** One ring per window, outermost first: shortest window outside, the week inside. */
+function PlanRings({ windows }: { readonly windows: readonly PlanLimitWindow[] }) {
+  return (
+    <svg viewBox="0 0 24 24" className="-rotate-90 size-5 transform-gpu" aria-hidden="true">
+      {windows.map((window, index) => {
+        const radius = OUTER_RADIUS - index * RING_STEP;
+        const circumference = 2 * Math.PI * radius;
+        const used = Math.min(100, Math.max(0, window.usedPercent));
+        return (
+          <g key={window.id}>
+            <circle
+              cx="12"
+              cy="12"
+              r={radius}
+              fill="none"
+              stroke="color-mix(in oklab, var(--color-muted-foreground) 22%, transparent)"
+              strokeWidth={RING_WIDTH}
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r={radius}
+              fill="none"
+              stroke={RING_COLOR[limitTone(window.usedPercent)]}
+              strokeWidth={RING_WIDTH}
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={circumference * (1 - used / 100)}
+              className="transition-[stroke-dashoffset,stroke] duration-500 ease-out motion-reduce:transition-none"
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** The windows worth a ring: every general one, the two fullest if there are more, in their own order. */
+function ringWindows(general: readonly PlanLimitWindow[]): readonly PlanLimitWindow[] {
+  if (general.length <= MAX_RINGS) return general;
+  const fullest = [...general].sort((a, b) => b.usedPercent - a.usedPercent).slice(0, MAX_RINGS);
+  return general.filter((window) => fullest.includes(window));
+}
+
+/** The one window to name beside the rings: the fullest, once it is running out. */
+function warningWindow(general: readonly PlanLimitWindow[]): PlanLimitWindow | null {
+  const fullest = general.reduce((most, window) => (window.usedPercent > most.usedPercent ? window : most));
+  return limitTone(fullest.usedPercent) === "normal" ? null : fullest;
+}
+
 /** Beside the context meter, for a thread whose agent has a plan. */
 export function PlanLimitsMeter(props: {
   readonly agent: string;
@@ -89,10 +157,15 @@ export function PlanLimitsMeter(props: {
 }) {
   const { limits } = usePlanLimits({ enabled: true, turnRunning: props.turnRunning });
   const mine = limits?.find((entry) => entry.agent === props.agent);
-  const general = mine?.windows.filter((window) => window.general) ?? [];
-  if (!mine || general.length === 0) return null;
-  const fullest = general.reduce((most, window) => (window.usedPercent > most.usedPercent ? window : most));
-  const shown = props.compact ? [fullest] : general;
+  return mine ? <PlanLimitsGlance limits={mine} compact={props.compact} /> : null;
+}
+
+/** The glance itself, for one agent's limits: rings, a word when running out, the bars on hover. */
+export function PlanLimitsGlance(props: { readonly limits: PlanLimits; readonly compact: boolean }) {
+  const mine = props.limits;
+  const general = mine.windows.filter((window) => window.general);
+  if (general.length === 0) return null;
+  const warning = warningWindow(general);
   return (
     <Popover>
       <PopoverTrigger
@@ -103,13 +176,18 @@ export function PlanLimitsMeter(props: {
           <button
             type="button"
             aria-label={`Plan limits: ${general.map((w) => `${w.label} ${Math.round(w.usedPercent)}% used`).join(", ")}`}
-            className="inline-flex h-7 cursor-pointer items-center gap-2 rounded-full px-2 text-[11px] tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[pressed]:bg-accent"
+            className={cn(
+              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full text-[11px] tabular-nums outline-none transition-colors",
+              "hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[pressed]:bg-accent",
+              warning && !props.compact ? "pr-2.5 pl-1" : "w-7 justify-center",
+            )}
           >
-            {shown.map((window) => (
-              <span key={window.id} className={TEXT_CLASS[limitTone(window.usedPercent)]}>
-                {window.shortLabel} {Math.round(window.usedPercent)}%
+            <PlanRings windows={ringWindows(general)} />
+            {warning && !props.compact ? (
+              <span className={cn("font-medium", TEXT_CLASS[limitTone(warning.usedPercent)])}>
+                {warning.shortLabel} {Math.round(warning.usedPercent)}%
               </span>
-            ))}
+            ) : null}
           </button>
         }
       />

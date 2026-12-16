@@ -26,6 +26,7 @@ function openTurnView(state: RemoteState, slot: SessionSlot, modelId: string, fo
     const d = roster.depsFor(slot);
     const provider = providerOf(modelId);
     slot.history.ensureAssistant(provider, modelId);
+    slot.history.beginTurn();
     const emitter = asTurnEmitter(new EventEmitter());
     const subagentStream = createSubagentStream(slot.history, tui);
     const errors: unknown[] = [];
@@ -56,6 +57,7 @@ function closeTurnView(
     const { roster, tui } = state.host;
     const d = roster.depsFor(slot);
     slot.history.finishAssistant();
+    slot.history.endTurn();
     if (turn.signal.aborted) slot.history.markPendingToolsInterrupted();
     else {
         const seconds = (Date.now() - turn.startedAt) / 1000;

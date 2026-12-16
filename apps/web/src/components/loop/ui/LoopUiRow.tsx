@@ -2,7 +2,8 @@
  * A `ui` call in the transcript: the model's json-render spec, drawn with
  * json-render's own React renderer — state, bindings, visibility, repeat,
  * watchers and the built-in actions all come from it, so the desktop runs the
- * spec exactly as written. Nothing of the tool shows: no name, no card, no
+ * spec exactly as written. A spec's `animate` block plays into the same
+ * state store (useUiMotion.ts). Nothing of the tool shows: no name, no card, no
  * frame of our own; the UI is the row, as in the terminal.
  *
  * The call returned the moment it was drawn, so the UI stays live for as long
@@ -28,7 +29,8 @@ import { Meter, Table } from "./data";
 import { Button, CheckboxGroup, Input, Listbox, Textarea } from "./inputs";
 import { Dialog, ScrollArea, Stack, Tabs } from "./layout";
 import { Canvas, Chart, Sparkline } from "./plot";
-import { uiSpecOf, uiTitleOf } from "./spec";
+import { uiAnimationOf, uiSpecOf, uiTitleOf } from "./spec";
+import { useUiMotion } from "./useUiMotion";
 
 export { isLoopUiCall } from "./spec";
 
@@ -82,6 +84,8 @@ export const LoopUiRow = memo(function LoopUiRow(props: {
   const previewState = streaming ? JSON.stringify(spec?.state ?? {}) : "{}";
   const previewStore = useMemo(() => createStateStore(JSON.parse(previewState)), [previewState]);
   const store = spec && !streaming ? storeFor(callId, spec) : previewStore;
+  const animation = useMemo(() => uiAnimationOf(tool), [tool]);
+  useUiMotion(callId, store, spec ? animation : null);
   // json-render's ActionProvider reads its handlers once, at mount; the ref
   // lets that one handler always reach the current sender and title.
   const latest = useRef({ onSubmit, title: uiTitleOf(tool) });

@@ -52,6 +52,7 @@ import { UI_TOOL_NAME } from "../uiTool.ts";
 import { defaultLoopHost, type LoopHost } from "../transport.ts";
 import {
   isToolPart,
+  type EntryClock,
   type TeamPart,
   type Transcript,
   type TranscriptMessage,
@@ -371,6 +372,8 @@ export interface LoopToolPayload {
   readonly interrupted?: boolean;
   /** Live file content while write/edit/plan stream their input. */
   readonly streamingContent?: string;
+  /** When the call started and ended — a run's header times itself from these. */
+  readonly clock?: EntryClock;
   /** Subagent identity and live state, for `task`. */
   readonly agent?: string;
   readonly statusText?: string;
@@ -390,6 +393,8 @@ export interface LoopThinkingPayload {
   /** Absent on a replayed session — loop's transcript does not record it. */
   readonly durationMs?: number;
   readonly streaming: boolean;
+  /** When the thought started and ended, for its run's header. */
+  readonly clock?: EntryClock;
 }
 
 /**
@@ -580,6 +585,7 @@ function pushToolActivity(
     readonly isPartial?: boolean;
     readonly interrupted?: boolean;
     readonly streamingContent?: string;
+    readonly clock?: EntryClock;
     readonly agent?: string;
     readonly statusText?: string;
     readonly stats?: { steps?: number; durationMs?: number; usd?: number };
@@ -601,6 +607,7 @@ function pushToolActivity(
     isPartial: options.isPartial ?? false,
     ...(options.interrupted ? { interrupted: true } : {}),
     ...(options.streamingContent ? { streamingContent: options.streamingContent } : {}),
+    ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.agent === undefined ? {} : { agent: options.agent }),
     ...(options.statusText === undefined ? {} : { statusText: options.statusText }),
     ...(options.stats === undefined ? {} : { stats: options.stats }),
@@ -850,6 +857,7 @@ function foldPart(
           text: part.text,
           ...(part.durationMs === undefined ? {} : { durationMs: part.durationMs }),
           streaming: part.state === "streaming",
+          ...(part.clock === undefined ? {} : { clock: part.clock }),
         } satisfies LoopThinkingPayload,
       },
       turnId: rowTurn,
@@ -881,6 +889,7 @@ function foldPart(
       isPartial: isOpenToolCall(part) && running,
       ...(part.errorText === "Interrupted" ? { interrupted: true } : {}),
       ...(streamingContent ? { streamingContent } : {}),
+      ...(part.clock === undefined ? {} : { clock: part.clock }),
       ...(run ? { agent: run.agent } : {}),
       ...(run?.current === undefined || run.finished ? {} : { statusText: run.current }),
       ...(run?.dropped ? { droppedActivity: run.dropped } : {}),

@@ -5,7 +5,7 @@ import { parsePartialJson } from "../../../loop/handlers/partialJson";
 import type { LoopToolEntry } from "../loopEntry";
 
 import { isLoopUiCall, LoopUiRow } from "./LoopUiRow";
-import { uiSpecOf } from "./spec";
+import { uiAnimationOf, uiSpecOf } from "./spec";
 
 const INPUT = {
   title: "Deploys",
@@ -96,5 +96,33 @@ describe("a ui call in the transcript", () => {
   it("leaves a failed call to the ordinary tool row, which shows the error", () => {
     expect(isLoopUiCall(tool(INPUT, false, true))).toBe(false);
     expect(isLoopUiCall(tool(INPUT))).toBe(true);
+  });
+});
+
+describe("a UI that moves", () => {
+  const moving = (isPartial: boolean, animate: unknown): LoopToolEntry => ({
+    name: "ui",
+    args: { title: "Load", spec: { ...INPUT.spec, animate } },
+    isError: false,
+    isPartial,
+  });
+  const block = { tweens: [{ path: "/load", from: 0, to: 1, ms: 800 }] };
+
+  it("plays its motion once the call has landed", () => {
+    expect(uiAnimationOf(moving(false, block))?.tweens[0]).toMatchObject({ path: "/load", to: 1 });
+  });
+
+  it("stays still while the call is still being written", () => {
+    expect(uiAnimationOf(moving(true, block))).toBeNull();
+  });
+
+  it("still draws, just still, when its motion is malformed", () => {
+    const tool = moving(false, { tweens: "fast" });
+    expect(uiAnimationOf(tool)).toBeNull();
+    expect(uiSpecOf(tool)).not.toBeNull();
+  });
+
+  it("keeps the motion block out of the drawn spec", () => {
+    expect(uiSpecOf(moving(false, block))).not.toHaveProperty("animate");
   });
 });

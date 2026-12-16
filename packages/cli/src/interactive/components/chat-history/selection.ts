@@ -91,10 +91,10 @@ export class TranscriptSelection {
         const view = this.host.foldView();
         const prev = this.selected;
         const from = prev === null ? foldables.length : prev;
-        // Entries hidden inside a closed fold are not on screen, so the
-        // selection steps over them — onto the fold's header, which is.
+        // Entries not on screen — hidden inside a closed fold, or a blank
+        // answer — are stepped over: onto the fold's header, which is.
         for (let i = from + delta; i >= 0 && i < foldables.length; i += delta) {
-            if (view.isHidden(foldables[i])) continue;
+            if (!isOnScreen(view, foldables[i])) continue;
             this.selectIndex(i);
             return true;
         }
@@ -126,7 +126,7 @@ export class TranscriptSelection {
         const foldables = this.host.foldables();
         const view = this.host.foldView();
         for (let i = foldables.length - 1; i >= 0; i--) {
-            if (view.isHidden(foldables[i])) continue;
+            if (!isOnScreen(view, foldables[i])) continue;
             this.selectIndex(i);
             return true;
         }
@@ -223,10 +223,19 @@ export class TranscriptSelection {
     }
 
     /** Open or close every entry a fold covers (see OpenFolds for why every
-     * entry is marked rather than the header alone). */
+     * entry is marked rather than the header alone). Closing it folds what
+     * was opened inside it too, so a closed run is one row again. */
     private setFoldOpen(view: FoldView, span: FoldSpan, open: boolean): boolean {
-        this.host.openFolds.set(view.entriesOf(span), open);
+        const entries = view.entriesOf(span) as Foldable[];
+        if (!open) for (const e of entries) if (e.kind !== "response") e.handle.setExpanded(false);
+        this.host.openFolds.set(entries, open);
         this.revealRequested = true;
         return true;
     }
+}
+
+/** Whether an entry draws anything to select: not hidden in a closed fold,
+ * and not silent (a blank answer some models send before a call). */
+function isOnScreen(view: FoldView, entry: Foldable): boolean {
+    return !view.isHidden(entry) && entry.foldStep().kind !== "silent";
 }

@@ -98,7 +98,7 @@ describe("rows inside an opened fold", () => {
             const lines = h.render(w).map(strip);
             // The receipt is the part of a row that must never be what gives
             // way to a long command or path.
-            expect(lines.some((l) => l.includes("Ran 1 command, Read 1 file"))).toBe(true);
+            expect(lines.some((l) => l.includes("1 command, 1 file"))).toBe(true);
             expect(lines.some((l) => l.includes("ok · 1 line"))).toBe(true);
             expect(lines.some((l) => l.includes("30 lines"))).toBe(true);
             for (const l of lines) expect(l.length).toBeLessThanOrEqual(w);

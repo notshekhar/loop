@@ -17,17 +17,27 @@
       (() => {
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#191919";
+        const CURSOR_DARK_BACKGROUND = "#141414";
         const themeColorMeta = document.querySelector('meta[name="theme-color"]');
         try {
           const storedTheme = window.localStorage.getItem("loop:theme");
           const theme =
-            storedTheme === "light" || storedTheme === "dark" || storedTheme === "system"
+            storedTheme === "light" ||
+            storedTheme === "dark" ||
+            storedTheme === "system" ||
+            storedTheme === "cursor-dark"
               ? storedTheme
               : "system";
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          const isDark = theme === "dark" || (theme === "system" && prefersDark);
+          const isCursorDark = theme === "cursor-dark";
+          const isDark = theme === "dark" || isCursorDark || (theme === "system" && prefersDark);
           document.documentElement.classList.toggle("dark", isDark);
-          const chromeColor = isDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+          if (isCursorDark) document.documentElement.classList.add("palette-cursor-dark");
+          const chromeColor = isCursorDark
+            ? CURSOR_DARK_BACKGROUND
+            : isDark
+              ? DARK_BACKGROUND
+              : LIGHT_BACKGROUND;
           document.documentElement.style.backgroundColor = chromeColor;
           themeColorMeta?.setAttribute("content", chromeColor);
         } catch {
