@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0] - 2026-12-16
+
+### Added
+
+- **Import sessions in the desktop app.** A new page lists every Claude Code, Codex and Cursor chat on this machine, from every folder, with search. Click one to continue it in loop. Claude Code and Codex chats resume from a copy of the agent's own session, so it keeps everything it remembers and the original is never changed. `/import` in the terminal resumes the same way.
+- **Plan limits.** The composer shows how much of your Claude or Codex plan is used, and the Usage page shows every window with its reset time. loop asks the CLIs, so it never handles a token and uses none of the plan.
+- **Branches on the messages themselves, in the desktop app.** Every message has a fork icon, a prompt asked more than one way has `‹ 2/3 ›` to flip between its versions, and a reply that was forked links to its forks. A forked thread links back to its original, and the Branches dialog draws the whole tree as a graph.
+
+### Fixed
+
+- Moving a session to another branch in the desktop app now updates the messages on screen.
+- A native agent no longer resumes with the memory of a branch the session has left.
+- Importing a chat a second time no longer counts its earlier cost again.
+
 ## [1.0.0] - 2026-12-12
 
 loop's first stable release.
