@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.2.0] - 2026-12-16
+
+### Added
+
+- **Work folds into one line.** Everything the agent does between two replies — its thoughts and its tool calls — folds into one line: `Worked for 18s · 2 thoughts, 3 files, 1 command`. While the turn is on it, the line says `Working for` and ticks, and the step running right now stays visible under it. Opening it shows every thought and call in the order they happened. Same in the terminal, the desktop app and the phone app, and old chats get their times from what was saved.
+- **Custom UIs can move.** A `ui` spec can carry an `animate` block: numbers that ease from one value to another (a meter filling, a chart growing in) and values that step through a list (a spinner glyph, a status). The desktop plays it smoothly; the terminal plays it at up to 10 fps for a minute.
+- **Custom UI in the desktop app.** The `ui` tool now works in the desktop app, with a switch for it in Settings → General.
+- **Cursor Dark theme** in the desktop app.
+
+### Changed
+
+- The desktop's working indicator is a glyph that blooms from a dot into a star and back.
+- Plan limits in the composer are quiet rings beside the context ring, and only name a window once it is 75% used.
+
+### Fixed
+
+- Text that was only a blank line no longer splits the agent's work into several groups, or hides them.
+- Opening or scrolling up a long chat in the desktop app no longer flashes blank or jumps.
+- The desktop sidebar fetches older threads before you reach the end, so it no longer stops on "Loading…".
+
 ## [1.1.0] - 2026-12-16
 
 ### Added
