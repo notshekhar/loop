@@ -36,8 +36,8 @@ export interface ChatSource {
     /** Shown in titles and notices: "Claude Code". */
     readonly label: string;
     /**
-     * How its calls are priced and filed: the loop provider id that runs this
-     * agent (the ledger's provider), and the vendor its model names belong to
+     * How its calls are priced and filed: the provider id they are filed under
+     * in the cost ledger, and the vendor its model names belong to
      * (`anthropic` for `claude-opus-5-5`) when one does.
      */
     readonly pricing: { agent: string; vendor?: string };

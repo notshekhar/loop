@@ -1,7 +1,7 @@
 /**
  * The processes this loop started, so it can take them down on its way out.
  *
- * Every server loop runs — an MCP server, a language server, a native agent —
+ * Every server loop runs — an MCP server, a language server —
  * is stopped on the way out, but only that one process. Whatever IT started
  * (the node behind an `npx` wrapper, a language server's worker) is handed to
  * pid 1 the moment its parent dies, and runs on with nobody left who knows it

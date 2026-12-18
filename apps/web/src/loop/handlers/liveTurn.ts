@@ -200,9 +200,9 @@ export interface LiveApprovalChoice {
 /** A prompt the agent is waiting on, from loop's `approval` event. */
 export interface LiveApproval {
   readonly approvalId: string;
-  /** bash · path (file access) · plan · exit-plan · tool (a native agent's own tool). */
+  /** bash · path (file access) · plan · exit-plan. */
   readonly kind: string;
-  /** The command, the file path, the plan, or the agent's tool call. */
+  /** The command, the file path, or the plan. */
   readonly command: string;
   readonly patterns: readonly string[];
   readonly title?: string;

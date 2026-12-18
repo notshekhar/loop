@@ -180,9 +180,7 @@ export interface TodoToolContext {
 
 /**
  * Make `todos` the session's checklist: the panel and every client hear it,
- * and the session keeps it, so a reopened chat shows the same list. Loop's
- * todo tool calls this, and so does a native agent's own list (Claude Code's
- * TodoWrite, Codex's plan) — see agent/turn/native-agent.ts.
+ * and the session keeps it, so a reopened chat shows the same list.
  */
 export async function publishTodos(ctx: TodoToolContext, todos: TodoItem[]): Promise<void> {
     sessionTodos.set(ctx.sessionId, todos);

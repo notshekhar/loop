@@ -52,14 +52,13 @@ export async function saveUnfinishedTail(ctx: TailContext, aborted: boolean): Pr
  * both reflect it. `interrupted: true` makes toModelMessages append a note
  * (and never silently drop an empty aborted turn). Only text/usage here —
  * never a tool call without its result, so there's no orphaned tool_use to
- * break the next turn. A native agent's completed calls are the exception:
- * its provider ran them, each already has its result, and its one step is
- * the turn.
+ * break the next turn. Calls the provider ran itself (hosted tools) are the
+ * exception: each already has its result.
  */
 async function saveInterruptedTurn(ctx: TailContext, parts: TailPart[]): Promise<void> {
     const { state, session, modelId } = ctx;
-    const nativeTail = state.providerTail.content();
-    const streamedTail = parts.length > 0 || nativeTail !== undefined;
+    const hostedTail = state.providerTail.content();
+    const streamedTail = parts.length > 0 || hostedTail !== undefined;
     const est = streamedTail ? billInterruptedStep(ctx) : undefined;
     if (streamedTail || !ctx.persister.persistedAnyMessage) {
         const inFlight = ctx.persister.timing.closeInFlight();
@@ -67,7 +66,7 @@ async function saveInterruptedTurn(ctx: TailContext, parts: TailPart[]): Promise
             type: "message",
             ts: Date.now(),
             role: "assistant",
-            content: nativeTail ?? (parts.length > 0 ? parts : ""),
+            content: hostedTail ?? (parts.length > 0 ? parts : ""),
             interrupted: true,
             ...(inFlight ? { timing: inFlight } : {}),
             ...(est ? { usage: stampUsageCost(modelId, est), model: modelId } : {}),

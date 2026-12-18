@@ -88,18 +88,6 @@ function fakeHome(): string {
             },
         }),
     );
-    // A fresh probe cache, so the native-agent CLIs on this machine are not
-    // launched — they have their own cost and are not what this measures.
-    const fresh = (value: object) => ({ value, ts: Date.now() });
-    writeFileSync(
-        join(dir, "native-agents.json"),
-        JSON.stringify({
-            "claude-code": fresh({ loggedIn: false, models: [] }),
-            "cursor-agent": fresh({ loggedIn: false, families: [] }),
-            "codex-cli": fresh({ loggedIn: false, models: [] }),
-            antigravity: fresh({ loggedIn: false, models: [] }),
-        }),
-    );
     return home;
 }
 

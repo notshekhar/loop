@@ -535,8 +535,8 @@ link_globally() {
   local bin_dir
   bin_dir="$(resolve_bin_dir)"
   ln -sf "$LOOP_HOME/loop" "$bin_dir/loop"
-  # `agent` is a convenience alias, and a common name — Cursor's CLI is
-  # `agent`, and loop runs it as a native agent. Claim it only when free.
+  # `agent` is a convenience alias, and a common name (Cursor's CLI is
+  # `agent`). Claim it only when free.
   if [ ! -e "$bin_dir/agent" ] && [ ! -L "$bin_dir/agent" ]; then
     ln -s "$LOOP_HOME/loop" "$bin_dir/agent"
   elif ! is_loop_link "$bin_dir/agent"; then

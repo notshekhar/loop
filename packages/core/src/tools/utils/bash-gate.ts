@@ -1,10 +1,8 @@
 /**
  * The approval gate every shell command passes before it runs: the denylist,
  * permission rules, remembered "always allow" grants, the workspace
- * context-file guard and the opt-in bashApprove prompt. loop's own bash tool
- * runs it, and so do native agents (Claude Code's Bash) that route their
- * permission requests through loop — one set of rules, one memory of what the
- * user allowed, whichever agent asked.
+ * context-file guard and the opt-in bashApprove prompt, run by loop's bash
+ * tool before every command.
  *
  * Throws the refusal the model should read; resolves when the command may run.
  */
@@ -33,12 +31,6 @@ import {
 export interface BashGateContext {
     cwd: string;
     signal?: AbortSignal;
-    /**
-     * Ask even with bashApprove off. For a native agent in plan mode: loop's
-     * own bash runs read-only while planning, an agent's shell does not, so
-     * the user is the only thing keeping a planning agent's command harmless.
-     */
-    alwaysAsk?: boolean;
 }
 
 export async function gateBashCommand(command: string, ctx: BashGateContext): Promise<void> {
@@ -87,7 +79,7 @@ export async function gateBashCommand(command: string, ctx: BashGateContext): Pr
     // bridge — the setting is inert in print mode / RPC. Subagent
     // bash goes through this same tool, so the safeguard covers
     // delegation too.
-    const asking = ctx.alwaysAsk === true || getSetting("bashApprove") === true;
+    const asking = getSetting("bashApprove") === true;
     if (asking && bridge && !remembered) return prompt();
 }
 

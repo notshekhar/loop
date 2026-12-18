@@ -17,7 +17,6 @@
 import type { CommandContext } from "../../../commands/registry";
 import { getSetting } from "../../../settings";
 import type { ExtensionAPI } from "../../api";
-import { isNativeAgentProvider, ownNativeSessions } from "../../../providers/native-agents/shared";
 import { claudeCodeSource } from "./claude-code";
 import { codexSource } from "./codex";
 import { estimateChatCost } from "./cost";
@@ -28,14 +27,6 @@ import { type ChatSource, type ChatSummary, defaultRoots, type ImportedChat, typ
 interface ImportCommand {
     name: string;
     source: (roots: SourceRoots) => ChatSource;
-}
-
-/** Hides the chats loop itself runs: each is already a loop session. */
-export function notLoopsOwn(source: ChatSource): (chat: ChatSummary) => boolean {
-    const own = isNativeAgentProvider(source.pricing.agent)
-        ? ownNativeSessions(source.pricing.agent)
-        : new Set<string>();
-    return (chat) => !own.has(chat.id);
 }
 
 const COMMANDS: ImportCommand[] = [
@@ -112,7 +103,7 @@ async function pickChat(
     const { importedChatIds } = await importRecords();
     const rows = sources.flatMap((source) => {
         const imported = importedChatIds(source.id);
-        return source.list(ctx.cwd).filter(notLoopsOwn(source)).map((chat) => ({
+        return source.list(ctx.cwd).map((chat) => ({
             ...chat,
             id: several ? `${source.id}:${chat.id}` : chat.id,
             origin: several ? [source.label, chat.origin].filter(Boolean).join(" ") : chat.origin,
@@ -152,7 +143,7 @@ async function previewChat(ctx: CommandContext, source: ChatSource, chatId: stri
         source: source.label,
         title: chat.title,
         entries: chat.entries,
-        origin: { source: source.id, chatId: chat.id, agent: source.pricing.agent, cwd: chat.cwd },
+        origin: { source: source.id, chatId: chat.id },
         cost,
         importedAs: findChatImport(source.id, chat.id),
     });

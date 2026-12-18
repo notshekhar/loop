@@ -36,7 +36,6 @@ import {
     UI_TOOL_NAME,
 } from "../../tools";
 import { getSetting } from "../../settings";
-import { isNativeAgentProvider } from "../../providers";
 import { getMcpManager, isMcpEnabled, shouldUseToolSearch } from "../../mcp";
 import { getExtensionHost } from "../../extensions";
 import type { TurnContext } from "../../extensions/api";
@@ -205,9 +204,8 @@ function addParentOnlyTools(tools: ToolMap, opts: RunTurnOptions, allowed: Allow
         tools[TODO_TOOL_NAME] = createTodoTool({ sessionId: session.id, session, emitter: opts.emitter });
     }
     // Thread teams (default off), unrestricted agents only — a read-only agent
-    // has no business starting writers. Native agents (Claude Code, Cursor)
-    // run their own loop with their own tools, so they never get these.
-    if (isThreadTeamsEnabled() && isUnrestricted(allowed) && !isNativeAgentProvider(extra.provider)) {
+    // has no business starting writers.
+    if (isThreadTeamsEnabled() && isUnrestricted(allowed)) {
         Object.assign(
             tools,
             createTeamTools({
@@ -220,8 +218,8 @@ function addParentOnlyTools(tools: ToolMap, opts: RunTurnOptions, allowed: Allow
         );
     }
     // Threads (default on where a host can run background turns): same gate
-    // as the team tools — they start writers, and native agents run their own loop.
-    if (isThreadsToolAvailable() && isUnrestricted(allowed) && !isNativeAgentProvider(extra.provider)) {
+    // as the team tools — they start writers.
+    if (isThreadsToolAvailable() && isUnrestricted(allowed)) {
         tools[THREADS_TOOL_NAME] = createThreadsTool({ sessionId: session.id, cwd: opts.cwd, modelId: opts.modelId });
     }
     // Ask tool: the `askUser` setting AND a live interactive UI bridge

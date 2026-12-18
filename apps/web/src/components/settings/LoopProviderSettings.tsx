@@ -473,8 +473,7 @@ function ProviderCard(props: {
             </span>
           ) : primary ? (
             <Button size="sm" variant="outline" onClick={props.onToggle}>
-              {/* An agent is installed and signed in with its own CLI; loop only checks. */}
-              {state.kind === "agent" ? "Set up" : "Connect"}
+              Connect
             </Button>
           ) : null}
           {primary || canDisconnect ? (

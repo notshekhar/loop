@@ -206,12 +206,9 @@ describe("usd stamping", () => {
         expect(stampUsageCost("nope/not-a-model", u)).toBe(u);
     });
 
-    test("Claude Code's reported cost (an API-key login) is the billed total; other providers' stray cost isn't", () => {
-        expect(stampUsageCost("claude-code/sonnet", { ...usage(100, 10), cost: 0.42 }).usd).toBe(0.42);
-        expect(
-            new CostTracker({ persist: false }).add("claude-code/sonnet", { ...usage(100, 10), cost: 0.42 }).usd,
-        ).toBe(0.42);
+    test("a provider that doesn't bill by report has its stray cost ignored", () => {
         expect(stampUsageCost("xai/grok-build-0.1", { ...usage(0, 0), cost: 9 }).usd).toBe(0);
+        expect(stampUsageCost("claude-code/sonnet", { ...usage(0, 0), cost: 9 }).usd).toBeUndefined();
     });
 
     test("openrouter prefers the provider-reported cost for the total", () => {

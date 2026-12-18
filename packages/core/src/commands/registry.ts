@@ -22,7 +22,7 @@ export interface ImportPreview {
     title: string;
     entries: Entry[];
     /** Which importer and chat — so the chat is recorded, and never imported twice. */
-    origin: { source: string; chatId: string; agent: string; cwd?: string };
+    origin: { source: string; chatId: string };
     cost: ImportCostEstimate;
     /** Already a loop session (this pub id): offer to open it instead of a duplicate. */
     importedAs?: string;

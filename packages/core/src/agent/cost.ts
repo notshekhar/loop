@@ -146,11 +146,9 @@ export function priceUsage(
  */
 /**
  * Providers whose usage block can carry the authoritative billed cost:
- * openrouter (includes its fee), and Claude Code signed in with an API key
- * (its own total for the turn, subagents included — see claude-code-events.ts;
- * a subscription login reports nothing, so its turns stay at plan cost).
+ * openrouter (includes its fee).
  */
-const REPORTS_BILLED_COST = new Set(["openrouter", "claude-code"]);
+const REPORTS_BILLED_COST = new Set(["openrouter"]);
 
 /** The provider-reported billed USD on a usage block, when it is trusted. */
 export function reportedCost(provider: string, usage: UsageBlock): number | undefined {

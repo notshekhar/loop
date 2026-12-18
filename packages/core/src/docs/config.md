@@ -63,7 +63,7 @@ Other notable keys (all managed via `/settings` too):
   goes through the same deny rules, permission prompts, plan mode and hooks as
   a direct call, and is shown as its own row; the script itself sits in a
   folded Code row. `ask`, `todo`, `task`, `skill`, the plan-mode and the team
-  tools stay direct. Not used with native agents (Claude Code, Cursor).
+  tools stay direct.
 - `"backgroundShells": true` — enables background shells. Default **off**, so
   out of the box nothing the agent runs can outlive its own tool call: the
   `shells` tool is not offered, `run_in_background` is refused, and a command

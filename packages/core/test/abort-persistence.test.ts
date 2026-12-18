@@ -169,53 +169,50 @@ describe("partial output is persisted when a turn is aborted mid-stream", () => 
     });
 });
 
-// A native agent (Claude Code, Cursor) runs its tools itself, inside ONE model
-// call: the whole turn is a single step. Interrupting it used to keep only the
-// trailing text and lose every tool that had already run.
-describe("an interrupted native-agent turn keeps the tools that completed", () => {
+// A hosted tool (web search) runs inside the provider: its call and result
+// arrive within ONE model step. Interrupting that step used to keep only the
+// trailing text and lose every hosted call that had already finished.
+describe("an interrupted step keeps the hosted tool calls that completed", () => {
     let dir: string;
     beforeEach(() => {
-        dir = mkdtempSync(join(tmpdir(), "loop-abort-native-"));
+        dir = mkdtempSync(join(tmpdir(), "loop-abort-hosted-"));
     });
     afterEach(() => {
         currentModel = null;
         mock.restore();
     });
 
-    const marker = { nativeAgent: { provider: "claude-code" } };
-    function nativeTurn() {
+    function hostedTurn() {
         const events: any[] = [
             { type: "text-start", id: "t0" },
-            { type: "text-delta", id: "t0", delta: "Looking around." },
+            { type: "text-delta", id: "t0", delta: "Searching." },
             { type: "text-end", id: "t0" },
-            { type: "tool-input-start", id: "c1", toolName: "bash", providerExecuted: true, dynamic: true },
+            { type: "tool-input-start", id: "c1", toolName: "web_search", providerExecuted: true, dynamic: true },
             { type: "tool-input-end", id: "c1" },
             {
                 type: "tool-call",
                 toolCallId: "c1",
-                toolName: "bash",
-                input: JSON.stringify({ command: "ls" }),
+                toolName: "web_search",
+                input: JSON.stringify({ query: "bun docs" }),
                 providerExecuted: true,
                 dynamic: true,
-                providerMetadata: marker,
             },
-            { type: "tool-result", toolCallId: "c1", toolName: "bash", result: "README.md", dynamic: true, providerMetadata: marker },
+            { type: "tool-result", toolCallId: "c1", toolName: "web_search", result: "bun.sh/docs", dynamic: true },
             { type: "text-start", id: "t1" },
-            { type: "text-delta", id: "t1", delta: "Now the tests." },
+            { type: "text-delta", id: "t1", delta: "Now the flags." },
             { type: "text-end", id: "t1" },
-            { type: "tool-input-start", id: "c2", toolName: "bash", providerExecuted: true, dynamic: true },
+            { type: "tool-input-start", id: "c2", toolName: "web_search", providerExecuted: true, dynamic: true },
             { type: "tool-input-end", id: "c2" },
             {
                 type: "tool-call",
                 toolCallId: "c2",
-                toolName: "bash",
-                input: JSON.stringify({ command: "bun test" }),
+                toolName: "web_search",
+                input: JSON.stringify({ query: "bun test flags" }),
                 providerExecuted: true,
                 dynamic: true,
-                providerMetadata: marker,
             },
             // Interrupted here: c2 never gets a result.
-            { type: "tool-result", toolCallId: "c2", toolName: "bash", result: "never seen", dynamic: true, providerMetadata: marker },
+            { type: "tool-result", toolCallId: "c2", toolName: "web_search", result: "never seen", dynamic: true },
             { type: "finish", finishReason: { unified: "stop", raw: "end_turn" }, usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } },
         ];
         let i = 0;
@@ -231,7 +228,7 @@ describe("an interrupted native-agent turn keeps the tools that completed", () =
     }
 
     test("completed tool calls survive Esc in place; the one still running does not", async () => {
-        currentModel = new MockLanguageModelV3({ doStream: async () => nativeTurn() });
+        currentModel = new MockLanguageModelV3({ doStream: async () => hostedTurn() });
         const { runTurn, CostTracker } = await import("../src/agent");
         const session = mkSession(dir, MODEL);
         const abort = new AbortController();
@@ -242,7 +239,7 @@ describe("an interrupted native-agent turn keeps the tools that completed", () =
         await runTurn({
             session,
             modelId: MODEL,
-            userInput: "look around and run the tests",
+            userInput: "look up the docs and the test flags",
             cwd: dir,
             abortSignal: abort.signal,
             tracker: new CostTracker(),
@@ -253,8 +250,8 @@ describe("an interrupted native-agent turn keeps the tools that completed", () =
         expect(assistant.interrupted).toBe(true);
         const parts = assistant.content as Array<{ type: string; toolCallId?: string; text?: string; output?: unknown }>;
         expect(parts.map((p) => p.type)).toEqual(["text", "tool-call", "tool-result", "text"]);
-        expect(parts[1]).toMatchObject({ toolCallId: "c1", toolName: "bash", input: { command: "ls" }, providerExecuted: true });
-        expect(parts[2]).toMatchObject({ toolCallId: "c1", output: { type: "text", value: "README.md" } });
+        expect(parts[1]).toMatchObject({ toolCallId: "c1", toolName: "web_search", input: { query: "bun docs" }, providerExecuted: true });
+        expect(parts[2]).toMatchObject({ toolCallId: "c1", output: { type: "text", value: "bun.sh/docs" } });
         expect(parts.some((p) => p.toolCallId === "c2")).toBe(false);
     });
 });

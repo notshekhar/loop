@@ -8,18 +8,11 @@
  * clients (rpc/server/approvals.ts).
  *
  * One bridge serves every prompt kind — bash commands (the original
- * bashApprove flow), path-rule prompts on file tools, the plan-mode
- * entry/exit confirmations, and a native agent's own tools (Claude Code's
- * Edit, WebFetch, MCP calls…) — distinguished by `kind` so the UI can word
+ * bashApprove flow), path-rule prompts on file tools, and the plan-mode
+ * entry/exit confirmations — distinguished by `kind` so the UI can word
  * each one.
  */
-
-/**
- * "tool": a native agent's tool call. Its `patterns` are the agent's own
- * permission rules (`Edit(src/**)`), which the AGENT remembers on
- * always/never — loop persists nothing for this kind.
- */
-export type ApprovalKind = "bash" | "path" | "plan" | "exit-plan" | "tool";
+export type ApprovalKind = "bash" | "path" | "plan" | "exit-plan";
 
 export interface BashApprovalRequest {
     /** What kind of approval this is; absent = "bash" (pre-kind callers). */
@@ -70,15 +63,14 @@ export interface ApprovalChoice {
 }
 
 /**
- * What a prompt offers. Bash and agent-tool prompts add the remembered
- * always (and, for bash, never) when there are patterns to remember; an
- * agent keeps only allow rules, so an agent tool has no "never". Path and
- * plan prompts are once-or-deny.
+ * What a prompt offers. Bash prompts add the remembered always and never
+ * when there are patterns to remember. Path and plan prompts are
+ * once-or-deny.
  */
 export function approvalChoices(req: BashApprovalRequest): ApprovalChoice[] {
     const kind = req.kind ?? "bash";
-    const persistable = (kind === "bash" || kind === "tool") && req.patterns.length > 0;
-    return [onceChoice(kind), ...(persistable ? rememberedChoices(kind, req.patterns) : []), denyChoice(kind)];
+    const persistable = kind === "bash" && req.patterns.length > 0;
+    return [onceChoice(kind), ...(persistable ? rememberedChoices(req.patterns) : []), denyChoice(kind)];
 }
 
 function onceChoice(kind: ApprovalKind): ApprovalChoice {
@@ -96,11 +88,8 @@ function onceChoice(kind: ApprovalKind): ApprovalChoice {
     };
 }
 
-function rememberedChoices(kind: ApprovalKind, patterns: readonly string[]): ApprovalChoice[] {
+function rememberedChoices(patterns: readonly string[]): ApprovalChoice[] {
     const list = patterns.join(", ");
-    if (kind === "tool") {
-        return [{ decision: "always", label: "always allow", description: `the agent stops asking for: ${list}` }];
-    }
     return [
         { decision: "always", label: "always allow (this project)", description: `stop asking here for: ${list}` },
         { decision: "never", label: "never allow", description: `refuse and add to the denylist: ${list}` },

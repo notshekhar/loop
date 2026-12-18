@@ -17,13 +17,7 @@ export type BuiltinProviderId =
     | "zenmux"
     | "vercel"
     | "bedrock"
-    | "ollama"
-    // Native agents: zero-login, detected from the machine's own CLIs. Not in
-    // BUILTIN_PROVIDER_IDS — they never appear in /login (see providers/native-agents).
-    | "claude-code"
-    | "cursor-agent"
-    | "codex-cli"
-    | "antigravity";
+    | "ollama";
 export type ProviderId = BuiltinProviderId | (string & {});
 
 // Note: "openai-chatgpt" is intentionally NOT listed — it's not a standalone

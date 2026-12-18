@@ -1,6 +1,6 @@
 /**
  * Other agents' chats as loop sessions: finding them in every folder, where
- * they open, and that the session made is tied to a copy of the agent's own.
+ * they open, and that the session made runs on loop's own model.
  */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -12,8 +12,8 @@ const actualBrand = await import("../src/brand");
 mock.module("../src/brand", () => ({ ...actualBrand, getConfigDir: () => join(root, ".loop") }));
 
 const { importLibraryChat, listLibraryChats } = await import("../src/chat-library");
+const { FALLBACK_MODEL } = await import("../src/extensions/builtin/chat-import");
 const { claudeProjectFolder } = await import("../src/extensions/builtin/chat-import/claude-code");
-const { getSessionLink, linkNativeSession } = await import("../src/providers/native-agents/shared");
 const { SessionManager } = await import("../src/sessions");
 const { useTempSessionDb } = await import("./helpers/temp-db");
 
@@ -66,20 +66,16 @@ describe("the chat library", () => {
         ]);
     });
 
-    test("an import works in the chat's folder and continues a copy of the agent's session", async () => {
-        claudeChat("chat-1", project);
+    test("an import works in the chat's folder, on loop's default model", async () => {
+        claudeChat("chat-1", project, "what is in here?");
         const manager = new SessionManager();
         const imported = await importLibraryChat(manager, { source: "claude-code", id: "chat-1" });
         expect(imported).toMatchObject({ cwd: project, created: true });
 
         const session = await manager.open(imported.sessionId);
-        const prompt = session.getBranch().find((e) => e.type === "message" && e.role === "user")!;
-        expect(getSessionLink("claude-code", session.id)).toMatchObject({
-            nativeId: "chat-1",
-            seen: 1,
-            fork: true,
-            lastPromptId: prompt.id,
-        });
+        expect(session.info.model).toBe(FALLBACK_MODEL);
+        const prompt = session.getBranch().find((e) => e.type === "message" && e.role === "user");
+        expect(prompt).toMatchObject({ content: "what is in here?" });
     });
 
     test("importing it again opens the same session, unless its newer messages are asked for", async () => {
@@ -95,20 +91,12 @@ describe("the chat library", () => {
         expect(second.sessionId).not.toBe(first.sessionId);
     });
 
-    test("a chat whose folder is gone opens in the folder given, without the agent's session", async () => {
+    test("a chat whose folder is gone opens in the folder given", async () => {
         claudeChat("gone", join(root, "deleted"));
         const manager = new SessionManager();
         const request = { source: "claude-code", id: "gone" };
         await expect(importLibraryChat(manager, request)).rejects.toThrow("is gone");
         const imported = await importLibraryChat(manager, { ...request, cwd: project });
         expect(imported.cwd).toBe(project);
-        expect(getSessionLink("claude-code", imported.sessionId)).toBeUndefined();
-    });
-
-    test("the agent sessions loop itself runs are not listed", () => {
-        claudeChat("loops-own", project);
-        const ctx = { loopSessionId: "s1", cwd: project, planMode: false, approvals: false };
-        linkNativeSession("claude-code", ctx, "loops-own", 1);
-        expect(listLibraryChats([])).toEqual([]);
     });
 });

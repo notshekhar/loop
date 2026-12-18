@@ -32,9 +32,8 @@ export function announceStartup(core: AppCore): void {
  * good for up to 1h otherwise. Fire-and-forget; mergedCache rebuilds when
  * this lands so the /model picker reflects today's reality.
  *
- * The machine-local probes are left to their own cache: re-running them on
- * every launch spawned ~28 processes (four agent CLIs, and a whole Claude Code
- * session with its hooks and MCP servers) while the user was typing.
+ * The machine-local probe (the Bedrock credential chain) is left to its own
+ * cache rather than re-run on every launch while the user is typing.
  */
 function refreshCatalogThenStatusLine(core: AppCore): void {
     void getCatalog({ refresh: true, refreshLocal: false })
@@ -65,9 +64,9 @@ function refreshCatalogThenStatusLine(core: AppCore): void {
  * none" and "extensions: …" instead of the end of the chat.
  *
  * The no-model hint is not awaited: finding out which providers are usable
- * probes the Claude Code, Cursor, Codex and Antigravity CLIs, and on a fresh
- * install (no probe cache, and no model by definition) that held the very
- * first frame for 0.5–1.5s. It lands in the startup block when it is ready.
+ * builds the catalog, which asks the network and local daemons (ollama,
+ * Bedrock), and must not hold the very first frame. It lands in the startup
+ * block when it is ready.
  */
 export async function showStartupBlock(core: AppCore, deps: AppDeps, initialSession: Session | null): Promise<void> {
     const { history, state } = core;

@@ -59,7 +59,6 @@ const RPC_METHODS = [
     "cost.lifetime",
     "cost.stats",
     "usage.steak",
-    "usage.limits",
     "chats.list",
     "chats.import",
     "settings.list",

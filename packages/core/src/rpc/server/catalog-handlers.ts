@@ -1,7 +1,6 @@
 import { CostTracker, generateCommitMessage } from "../../agent";
 import { buildSteakGrid } from "../../agent/steak";
 import { getCatalog } from "../../catalog";
-import { readPlanLimits } from "../../providers";
 import { getSetting } from "../../settings";
 import type { ProviderId } from "../../types";
 import type { HandlerTable, RpcHost } from "./rpc-host";
@@ -32,7 +31,6 @@ export function catalogHandlers(host: CatalogHost): HandlerTable {
             // when the client passes one (the web UI's selected project).
             return new CostTracker().stats(params.cwd ? String(params.cwd) : undefined);
         },
-        "usage.limits": (params) => readPlanLimits({ refresh: params.refresh === true }),
         "usage.steak": (params) => {
             // The /steak heatmap, computed server-side with the exact CLI
             // layout (buildSteakGrid) so every client shades identically.

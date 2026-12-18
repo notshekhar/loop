@@ -18,8 +18,9 @@ type ProviderIconProps = {
 
 /**
  * The mark for a loop provider, the same one the web and desktop draw
- * (apps/web/src/loop/providers/index.ts): the vendor's mark, the native
- * agent's own for claude-code / cursor-agent, the API shape's for a gateway,
+ * (apps/web/src/loop/providers/index.ts): the vendor's mark, the agent's own
+ * for claude-code / cursor-agent (imported chats, older sessions), the API
+ * shape's for a gateway,
  * and a lettermark for anything with none.
  */
 function markFor(providerId: string): string | undefined {

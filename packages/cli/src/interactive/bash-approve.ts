@@ -59,13 +59,11 @@ export function createBashApprovalBridge(host: SelectorHost): BashApprovalBridge
             const headline =
                 kind === "path"
                     ? " [permission] allow this file access?"
-                    : kind === "tool"
-                      ? " [permission] allow this tool call?"
-                      : kind === "plan"
-                        ? " [plan] the agent wants to enter plan mode"
-                        : kind === "exit-plan"
-                          ? " [plan] plan ready — leave plan mode and implement it?"
-                          : " [bash] run this command?";
+                    : kind === "plan"
+                      ? " [plan] the agent wants to enter plan mode"
+                      : kind === "exit-plan"
+                        ? " [plan] plan ready — leave plan mode and implement it?"
+                        : " [bash] run this command?";
             const list = new SelectList(items, items.length, getSelectListTheme());
             const wrapper = new Container();
             wrapper.addChild(new Text(warnTitle(headline), 0, 0));
@@ -96,11 +94,9 @@ export function createBashApprovalBridge(host: SelectorHost): BashApprovalBridge
             const statusLabel =
                 kind === "path"
                     ? "file access approval"
-                    : kind === "tool"
-                      ? "tool approval"
-                      : kind === "plan" || kind === "exit-plan"
-                        ? "plan approval"
-                        : "bash approval";
+                    : kind === "plan" || kind === "exit-plan"
+                      ? "plan approval"
+                      : "bash approval";
             const close = host.showSelector(wrapper, list, statusLabel);
             let done = false;
             // Withdraws the cmux card the moment the TUI answers.
@@ -131,9 +127,7 @@ export function createBashApprovalBridge(host: SelectorHost): BashApprovalBridge
                                 ? "bash"
                                 : kind === "path"
                                   ? "file"
-                                  : kind === "tool"
-                                    ? "tool"
-                                    : "exit_plan_mode",
+                                  : "exit_plan_mode",
                         body: req.command,
                         title: req.title,
                         patterns: req.patterns,

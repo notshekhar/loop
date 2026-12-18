@@ -1,15 +1,16 @@
 /**
- * The unfinished step of a turn whose tools the PROVIDER runs — Claude Code
- * and Cursor, where the whole agent loop happens inside one model call.
+ * The unfinished step of a turn in which the PROVIDER ran tools itself —
+ * hosted tools such as web search, whose call and result both arrive inside
+ * one model step.
  *
  * loop persists tool calls only with a finished step, which is right when each
  * tool round is its own step: an interrupted step's calls may have no result
- * yet, and an orphaned tool_use breaks the next request. A native agent has
- * one step for the entire turn, though, so Esc halfway through threw away
- * every tool that had already run and kept only the trailing text.
+ * yet, and an orphaned tool_use breaks the next request. A hosted call already
+ * has its result, though, so Esc halfway through a step would otherwise throw
+ * away tools that had already run and keep only the trailing text.
  *
- * This records that step in stream order, in the same shape a finished
- * native step is persisted (one assistant message: reasoning, text, tool-call,
+ * This records that step in stream order, in the same shape a finished step
+ * is persisted (one assistant message: reasoning, text, tool-call,
  * tool-result, …). On interrupt it hands back the calls that completed and
  * drops any still in flight, so nothing orphaned is ever written.
  */

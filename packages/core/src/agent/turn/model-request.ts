@@ -5,12 +5,10 @@
  * from the provider's cache instead of at full price.
  */
 import { isStepCount, streamText, type ModelMessage, type ToolSet } from "ai";
-import { getModel, isNativeAgentProvider, type NativeAgentTurnContext } from "../../providers";
-import { getSetting } from "../../settings";
-import { getBashApprovalBridge, isPlanModeActive, planDeliveredThisStep, PLAN_TOOL_NAME } from "../../tools";
+import type { getModel } from "../../providers";
+import { planDeliveredThisStep, PLAN_TOOL_NAME } from "../../tools";
 import { REPORT_TOOL } from "../../teams";
 import type { TurnContext } from "../../extensions/api";
-import type { Session } from "../../sessions";
 import type { ModelInfo } from "../../types";
 import { withAnthropicCaching } from "../model-messages";
 import { withOllamaContext, type AgentCallConfig } from "../model-call";
@@ -32,35 +30,15 @@ export interface TurnRequest {
 
 /**
  * The call's provider options plus everything layered per turn: Ollama's
- * context pin, a native agent's turn context, then extension middleware.
+ * context pin, then extension middleware.
  */
 export function turnProviderOptions(input: {
     call: AgentCallConfig;
     provider: string;
     modelInfo: ModelInfo | undefined;
-    session: Session;
-    cwd: string;
     turnContext: TurnContext;
 }): AgentCallConfig["providerOptions"] {
-    let providerOptions = withOllamaContext(input.call.providerOptions, input.provider, input.modelInfo);
-    // Native agents (Claude Code, Cursor) run their own loop: they need to know
-    // which loop session they continue (to resume their native session instead
-    // of replaying history), where to work, and how to ask for permission.
-    // Utility calls never carry this, which is how the provider tells a real
-    // turn from a title/recap request.
-    if (isNativeAgentProvider(input.provider)) {
-        const native: NativeAgentTurnContext = {
-            loopSessionId: input.session.id,
-            promptIds: input.session
-                .getBranch()
-                .filter((entry) => entry.type === "message" && entry.role === "user")
-                .map((entry) => entry.id!),
-            cwd: input.cwd,
-            planMode: isPlanModeActive(input.session.id),
-            approvals: getSetting("bashApprove") === true && getBashApprovalBridge() !== null,
-        };
-        providerOptions = { ...providerOptions, [input.provider]: { ...native } };
-    }
+    const providerOptions = withOllamaContext(input.call.providerOptions, input.provider, input.modelInfo);
     return applyProviderOptions(providerOptions, input.turnContext) as typeof providerOptions;
 }
 

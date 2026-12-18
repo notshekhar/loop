@@ -47,6 +47,9 @@ export const RpcErrorCode = {
  * 1.4  `chats.list` / `chats.import` (other agents' chats, as loop sessions)
  *      `usage.limits` (what is left of each agent's plan), and
  *      `session.branches` (a prompt's other versions, and a session's forks).
+ *      `usage.limits` left again with the native agents; a client asks for it
+ *      only when the host lists the `plan-limits` capability, which it no
+ *      longer does.
  *
  * Copied by the web/mobile client (apps/web/src/loop/protocol.ts); a core
  * test keeps the two equal.
@@ -55,7 +58,7 @@ export const PROTOCOL_VERSION = [1, 4] as const;
 /** The oldest client this host still serves. */
 export const MIN_CLIENT_PROTOCOL = [1, 0] as const;
 /** What this host offers, for clients to gate features on. */
-export const PROTOCOL_CAPABILITIES = ["sessions", "status", "paging", "live-sessions", "pairing", "history-tail", "transcript", "teams", "chat-library", "plan-limits"] as const;
+export const PROTOCOL_CAPABILITIES = ["sessions", "status", "paging", "live-sessions", "pairing", "history-tail", "transcript", "teams", "chat-library"] as const;
 
 export type ProtocolVersion = readonly [number, number];
 

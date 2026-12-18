@@ -11,7 +11,6 @@ import type {
   TurnId,
 } from "@loop/contracts";
 import {
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
   ProviderDriverKind,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -114,7 +113,6 @@ import {
   renderProviderTraitsPicker,
 } from "./composerProviderState";
 import { ContextWindowMeter } from "./ContextWindowMeter";
-import { PlanLimitsMeter } from "../loop/PlanLimits";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
 import { basenameOfPath } from "../../pierre-icons";
 import { cn, randomUUID } from "~/lib/utils";
@@ -315,8 +313,6 @@ const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(
   compact: boolean;
   activeContextWindow: ReturnType<typeof deriveLatestContextWindowSnapshot>;
   activeThreadProviderDisplayName: string | null;
-  /** The agent whose plan this thread spends; null when it spends none on this machine. */
-  planLimitsAgent: string | null;
   isPreparingWorktree: boolean;
   pendingAction: {
     questionIndex: number;
@@ -340,13 +336,6 @@ const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryActions(
 }) {
   return (
     <>
-      {props.planLimitsAgent ? (
-        <PlanLimitsMeter
-          agent={props.planLimitsAgent}
-          compact={props.compact}
-          turnRunning={props.isRunning}
-        />
-      ) : null}
       {props.activeContextWindow ? (
         <ContextWindowMeter
           usage={props.activeContextWindow}
@@ -778,8 +767,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Resolve the active instance's snapshot by `instanceId` so a custom
   // instance gets its own slash commands, skills, and model list — not
   // the first snapshot for the same driver kind.
-  // The limits are read from this machine's sign-ins, so a remote thread's would be someone else's.
-  const planLimitsAgent = environmentId === PRIMARY_LOCAL_ENVIRONMENT_ID ? selectedInstanceId : null;
   const selectedProviderEntry = useMemo(
     () => providerInstanceEntries.find((entry) => entry.instanceId === selectedInstanceId),
     [providerInstanceEntries, selectedInstanceId],
@@ -3190,7 +3177,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     compact={isComposerPrimaryActionsCompact}
                     activeContextWindow={activeContextWindow}
                     activeThreadProviderDisplayName={activeThreadProviderDisplayName}
-                    planLimitsAgent={planLimitsAgent}
                     pendingAction={pendingPrimaryAction}
                     isRunning={phase === "running"}
                     showPlanFollowUpPrompt={

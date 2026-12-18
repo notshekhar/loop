@@ -236,15 +236,10 @@ export async function commitRequestedBoundary(
  * the system prompt + tool definitions of THIS turn — never in the session,
  * but billed context all the same. Returns the context with its usage filled
  * in, or null when the user aborted the compaction (the turn is then over).
- *
- * Native agents compact their own context inside their own session; a
- * loop-side compaction would only rewrite what loop shows and force a
- * re-seed, so loop's thresholds stay informational for them.
  */
 export async function compactBeforeFirstStep(
     deps: TurnCompactionDeps,
     modelInfo: ModelInfo,
-    ownsContext: boolean,
     turnContext: TurnContext,
 ): Promise<TurnContext | null> {
     const window = modelInfo.contextWindow;
@@ -256,7 +251,7 @@ export async function compactBeforeFirstStep(
         rolloverAt,
         supported: rolloverAt - deps.overheadTokens >= MIN_USABLE_TOKENS,
     });
-    if (!ownsContext && tokens > window * deps.threshold) {
+    if (tokens > window * deps.threshold) {
         if ((await compactOverThreshold(deps, tokens, window, "threshold")) === "aborted") return null;
     }
     // Usage is only knowable here — anything reading it earlier undercounts

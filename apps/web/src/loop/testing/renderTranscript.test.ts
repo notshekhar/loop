@@ -468,30 +468,31 @@ describe("a question the agent is waiting on", () => {
 
 describe("an approval the agent is waiting on", () => {
   // A prompt always comes mid-turn: the agent has started talking.
-  const before = { type: "text-delta", data: "Fetching it…" } as const;
+  const before = { type: "text-delta", data: "Deploying it…" } as const;
   const approval = {
     type: "approval",
     data: {
       approvalId: "approval-3",
-      kind: "tool",
-      command: "WebFetch(https://example.com)",
+      kind: "bash",
+      command: "make deploy",
       cwd: "/w",
-      patterns: ["WebFetch(domain:example.com)"],
+      patterns: ["make deploy"],
       choices: [
-        { decision: "once", label: "allow", description: "approve this time; ask again next time" },
-        { decision: "always", label: "always allow", description: "the agent stops asking for: WebFetch(domain:example.com)" },
+        { decision: "once", label: "allow once", description: "approve this time; ask again next time" },
+        { decision: "always", label: "always allow (this project)", description: "stop asking here for: make deploy" },
+        { decision: "never", label: "never allow", description: "refuse and add to the denylist: make deploy" },
         { decision: "deny", label: "deny", description: "refuse — the agent is told you declined" },
       ],
     },
   } as const;
 
   it("becomes the pending approval the composer shows, with loop's id, kind and choices", async () => {
-    const view = await renderTranscript({ history: [userEntry("fetch it")], events: [before, approval], running: true });
+    const view = await renderTranscript({ history: [userEntry("deploy it")], events: [before, approval], running: true });
     const pending = derivePendingApprovals(view.activities);
     expect(pending.map((p) => [p.requestId, p.requestKind, p.detail])).toEqual([
-      ["approval-3", "tool", "WebFetch(https://example.com)"],
+      ["approval-3", "bash", "make deploy"],
     ]);
-    expect(pending[0]?.choices?.map((c) => c.decision)).toEqual(["once", "always", "deny"]);
+    expect(pending[0]?.choices?.map((c) => c.decision)).toEqual(["once", "always", "never", "deny"]);
   });
 
   it("is gone once it is settled — answered in another window, or the turn aborted", async () => {

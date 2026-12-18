@@ -60,8 +60,6 @@ export interface IdleCompactionInput {
     request: TurnRequest;
     provider: string;
     modelInfo: ModelInfo | undefined;
-    /** Native agents compact their own context; loop leaves it alone. */
-    ownsContext: boolean;
     lastStepUsage: UsageBlock | undefined;
     overheadTokens: number;
 }
@@ -84,7 +82,6 @@ export function scheduleIdleCompaction(input: IdleCompactionInput): void {
         getSetting("idleCompact") === false ||
         (opts.hookDepth ?? 0) !== 0 ||
         opts.abortSignal?.aborted ||
-        input.ownsContext ||
         !modelInfo
     ) {
         return;

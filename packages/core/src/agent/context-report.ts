@@ -203,7 +203,7 @@ export async function buildContextReport(opts: {
     ];
     const todoNote = todosEnabled ? buildTodoNote() : "";
     const backgroundShellsNote = SHELLS_TOOL_NAME in toolSet ? buildBackgroundShellsNote() : "";
-    const codeMode = isCodeModeOn(parseModelId(modelId).provider);
+    const codeMode = isCodeModeOn();
     const systemBase =
         buildSystemPrompt({ cwd, basePrompt: agentPrompt, tools: toolNames }) +
         (codeMode ? buildCodeModeNote() : "") +

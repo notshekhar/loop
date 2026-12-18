@@ -21,9 +21,6 @@ import type { CustomProviderConfig, ProviderId } from "../types";
 import { getExtensionHost, type ProviderPlugin } from "../extensions";
 import { anthropicShapeFetch } from "./anthropic-shape";
 import { bedrockRegion } from "./bedrock";
-import { createAntigravityModel, createClaudeCodeModel, createCodexModel, createCursorModel } from "./native-agents";
-
-export * from "./native-agents";
 export {
     bedrockRegion,
     bedrockShortModelId,
@@ -598,18 +595,6 @@ export async function getModel(fullId: string): Promise<LanguageModel> {
                 middleware: chatgptPlanMiddleware,
             });
         }
-        case "claude-code":
-            // The user's own Claude Code install and login; see native-agents/claude-code.ts.
-            return createClaudeCodeModel(model);
-        case "cursor-agent":
-            // The user's own cursor-agent CLI and login; see native-agents/cursor.ts.
-            return createCursorModel(model);
-        case "codex-cli":
-            // The user's own codex CLI and login; see native-agents/codex.ts.
-            return createCodexModel(model);
-        case "antigravity":
-            // The user's own agy CLI and sign-in; see native-agents/antigravity.ts.
-            return createAntigravityModel(model);
         case "ollama": {
             // Local daemon — no auth. createOllama wants the /api root.
             const { createOllama } = await import("ollama-ai-provider-v2");
@@ -632,6 +617,25 @@ export async function getModel(fullId: string): Promise<LanguageModel> {
             })(model);
         }
         default:
-            throw new Error(`Unknown provider: ${provider}`);
+            throw new Error(unknownProviderMessage(provider));
     }
+}
+
+/**
+ * The coding-agent CLIs loop used to run as providers. They moved to the fx
+ * app, but sessions and settings still name them, so say where they went
+ * rather than calling the provider unknown.
+ */
+const RETIRED_AGENT_PROVIDERS: Record<string, string> = {
+    "claude-code": "Claude Code",
+    "cursor-agent": "Cursor",
+    "codex-cli": "Codex",
+    antigravity: "Antigravity",
+};
+
+function unknownProviderMessage(provider: string): string {
+    const agent = RETIRED_AGENT_PROVIDERS[provider];
+    return agent
+        ? `loop no longer runs ${agent} — external agents moved to the fx app. Pick another model with /model.`
+        : `Unknown provider: ${provider}`;
 }

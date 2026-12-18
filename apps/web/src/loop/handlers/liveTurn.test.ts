@@ -338,9 +338,9 @@ describe("adopting a turn this client did not start", () => {
 
 describe("a tool call with no tool-input-start", () => {
   it("still splits the text around it, in stream order", () => {
-    // Native agents (Cursor) report a call only once it has run. Before the
-    // fix, the sentence after the tool streamed into the run above it, and the
-    // tool only moved into place once the turn was persisted.
+    // A hosted tool can be reported only once it has run. Before the fix, the
+    // sentence after the tool streamed into the run above it, and the tool
+    // only moved into place once the turn was persisted.
     const id = session();
     beginLiveTurn(id);
     applyLoopEvent(id, { type: "text-delta", data: "Reading the note." });

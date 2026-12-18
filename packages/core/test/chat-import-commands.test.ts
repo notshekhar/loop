@@ -116,7 +116,7 @@ describe("the extension's commands", () => {
     test("the preview carries the chat's real token counts, priced, and where it came from", async () => {
         const { commands } = activate(() => null);
         const [chat] = (await run(commands.get("claude-import")!, "dddd-4444")).previews;
-        expect(chat.origin).toMatchObject({ source: "claude-code", chatId: "dddd-4444", agent: "claude-code" });
+        expect(chat.origin).toEqual({ source: "claude-code", chatId: "dddd-4444" });
         expect(chat.cost).toMatchObject({
             inputTokens: 1010,
             outputTokens: 50,

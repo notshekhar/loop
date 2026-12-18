@@ -83,11 +83,10 @@ export interface ApprovalChoice {
 }
 
 /**
- * The upstream kinds, plus loop's own: `bash`, `path` (file access), `plan`,
- * `exit-plan`, and `tool` (a native agent's own tool — Claude Code's
- * WebFetch, an edit outside the folder…).
+ * The upstream kinds, plus loop's own: `bash`, `path` (file access), `plan`
+ * and `exit-plan`.
  */
-const LOOP_APPROVAL_KINDS = ["bash", "path", "plan", "exit-plan", "tool"] as const;
+const LOOP_APPROVAL_KINDS = ["bash", "path", "plan", "exit-plan"] as const;
 type LoopApprovalKind = (typeof LOOP_APPROVAL_KINDS)[number];
 
 export interface PendingApproval {

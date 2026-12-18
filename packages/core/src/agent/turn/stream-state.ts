@@ -9,7 +9,6 @@ import type { UsageBlock } from "../../types";
 import { toolInputDeltaEvent, toolInputStartEvent, type TurnEmitter } from "../events";
 import type { StepBilling } from "../model-call";
 import { ProviderExecutedTail } from "../provider-executed-tail";
-import { TODO_TOOL_NAME } from "../../tools/todo";
 import type { StepPersister } from "./step-persistence";
 
 type StreamPart = TextStreamPart<ToolSet>;
@@ -56,8 +55,6 @@ export class TurnStreamState {
         private readonly recoverable: (err: unknown) => boolean,
         /** Whether the stream was stopped for a mid-turn compaction. */
         private readonly compactionDue: () => boolean,
-        /** A `todo` call the provider ran itself — a native agent's own list. */
-        private readonly onProviderTodo: (input: unknown) => void = () => {},
     ) {}
 
     /** Text or reasoning of the interrupted step has streamed. */
@@ -102,7 +99,6 @@ export class TurnStreamState {
                 return;
             case "tool-call":
                 if (part.toolName) this.toolsUsed.push(part.toolName);
-                if (part.providerExecuted === true && part.toolName === TODO_TOOL_NAME) this.onProviderTodo(part.input);
                 this.providerTail.toolCall(part);
                 this.emitter.emit("tool-call", part);
                 return;
@@ -161,7 +157,7 @@ export class TurnStreamState {
         if ((part as { finishReason?: string }).finishReason === "error") return;
         // Cost accrues per step, not at turn end — the footer updates live,
         // and an aborted turn keeps the cost of the steps that already ran.
-        const usage = withReportedCost(part as { usage?: UsageBlock; providerMetadata?: unknown });
+        const usage = (part as { usage?: UsageBlock }).usage;
         if (usage) {
             this.lastStepUsage = usage;
             const { breakdown } = this.billing.onStepUsage(usage);
@@ -203,16 +199,4 @@ export class TurnStreamState {
         if (this.recoverable(error)) this.streamError = error;
         else this.emitter.emit("error", error);
     }
-}
-
-/**
- * A native agent that knows what its turn cost (Claude Code on an API key)
- * says so in the step's provider metadata as `billedUsd`; it rides on the
- * usage block as `cost`, where billing reads a provider-reported cost.
- */
-function withReportedCost(part: { usage?: UsageBlock; providerMetadata?: unknown }): UsageBlock | undefined {
-    if (!part.usage) return undefined;
-    const meta = (part.providerMetadata ?? {}) as Record<string, { billedUsd?: unknown } | undefined>;
-    const billed = Object.values(meta).find((m) => typeof m?.billedUsd === "number")?.billedUsd as number | undefined;
-    return billed === undefined ? part.usage : { ...part.usage, cost: billed };
 }

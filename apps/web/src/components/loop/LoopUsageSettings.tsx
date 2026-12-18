@@ -12,7 +12,7 @@
  * how core is arranged: `steak.ts` is pure layout and says so, because the CLI
  * paints its cells with chalk and a browser cannot.
  */
-import { CoinsIcon, FlameIcon, GaugeIcon } from "lucide-react";
+import { CoinsIcon, FlameIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { formatTokens } from "@loop/format";
 
@@ -23,10 +23,8 @@ import {
   type CostStats,
   type SteakGrid,
 } from "../../loop/insights";
-import { usePlanLimits } from "../../loop/planLimits";
 import { providerPresentation } from "../../loop/providers";
 import { SettingsPageContainer, SettingsSection } from "../settings/settingsLayout";
-import { AgentPlanLimits } from "./PlanLimits";
 
 /** Spend, at a precision that does not round a real session down to zero. */
 function usd(amount: number): string {
@@ -145,29 +143,6 @@ function Note({ children }: { children: string }) {
   return <p className="px-3 py-3 text-[13px] text-muted-foreground/80 sm:px-4">{children}</p>;
 }
 
-/** Absent when no signed-in agent has a plan to report on. */
-function PlanLimitsSection() {
-  const { limits } = usePlanLimits({ enabled: true });
-  if (limits?.length === 0) return null;
-  return (
-    <SettingsSection
-      icon={<GaugeIcon className="size-4 text-muted-foreground/70" />}
-      id="usage-limits"
-      title="Plan limits"
-    >
-      {limits ? (
-        <div className="grid gap-6 px-3 py-2 sm:grid-cols-2 sm:px-4">
-          {limits.map((entry) => (
-            <AgentPlanLimits key={entry.agent} limits={entry} />
-          ))}
-        </div>
-      ) : (
-        <Note>Asking your coding agents…</Note>
-      )}
-    </SettingsSection>
-  );
-}
-
 export function LoopUsageSettings() {
   const [stats, setStats] = useState<CostStats | null>(null);
   const [grid, setGrid] = useState<SteakGrid | null>(null);
@@ -199,7 +174,6 @@ export function LoopUsageSettings() {
 
   return (
     <SettingsPageContainer>
-      <PlanLimitsSection />
       <SettingsSection
         icon={<CoinsIcon className="size-4 text-muted-foreground/70" />}
         id="usage-cost"

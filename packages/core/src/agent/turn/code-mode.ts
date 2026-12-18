@@ -9,7 +9,6 @@
  * start a subagent from inside a sandbox.
  */
 import { getSetting } from "../../settings";
-import { isNativeAgentProvider } from "../../providers";
 import {
     CODE_TOOL_NAME,
     createCodeTool,
@@ -46,9 +45,8 @@ const DIRECT_TOOLS: ReadonlySet<string> = new Set([
     THREADS_TOOL_NAME,
 ]);
 
-/** Native agents (Claude Code, Cursor…) run their own tools, so they never fold. */
-export function isCodeModeOn(provider: string): boolean {
-    return getSetting("codeMode") === true && !isNativeAgentProvider(provider);
+export function isCodeModeOn(): boolean {
+    return getSetting("codeMode") === true;
 }
 
 export interface CodeModeFoldContext {

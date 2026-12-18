@@ -1,12 +1,11 @@
 /**
- * Approval prompts (bash commands, file access, plan mode, a native agent's
- * own tools), put to RPC clients — the desktop and web apps — and answered by
+ * Approval prompts (bash commands, file access, plan mode), put to RPC clients — the desktop and web apps — and answered by
  * `session.approve`. The twin of asks.ts.
  *
  * The request carries the choices to offer (approvalChoices), so a client
  * shows exactly the terminal's answers, and the decision comes back as one of
  * them. What "always"/"never" remember is saved by whoever asked (the bash
- * gate, the agent), not here.
+ * gate), not here.
  */
 import { currentSessionId } from "../../host/session-scope";
 import {

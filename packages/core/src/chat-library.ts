@@ -2,19 +2,15 @@
  * Every chat the user has had in another coding agent (Claude Code, Codex,
  * Cursor), from every folder, and turning one into a loop session.
  *
- * An imported chat is more than its text: when the agent that held it can
- * resume it, the loop session is linked to a copy of the agent's own session,
- * so the next message continues with everything the agent remembers. The
- * original is never written to.
+ * An imported chat becomes a loop session on loop's default model: its text
+ * and tool calls, translated into loop's own tools, are the history the next
+ * message continues from. The original is never written to.
  */
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { toModelMessages } from "./agent/model-messages";
-import { allChatSources, FALLBACK_MODEL, notLoopsOwn } from "./extensions/builtin/chat-import";
+import { allChatSources, FALLBACK_MODEL } from "./extensions/builtin/chat-import";
 import { estimateChatCost } from "./extensions/builtin/chat-import/cost";
-import type { ChatSource, ImportedChat } from "./extensions/builtin/chat-import/source";
-import { parseModelId, probeClaudeCode, probeCodex } from "./providers";
-import { answeredMessages, type NativeAgentProviderId, setSessionLink } from "./providers/native-agents/shared";
+import type { ChatSource } from "./extensions/builtin/chat-import/source";
+import { parseModelId } from "./providers";
 import { chatImports, type ImportedCallCost, recordChatImport } from "./sessions/chat-imports";
 import type { SessionManager } from "./sessions/manager";
 import type { Session } from "./sessions/session";
@@ -67,7 +63,7 @@ export function listLibraryChats(knownFolders: readonly string[]): LibraryChat[]
 
 function chatsOf(source: ChatSource, folders: readonly string[]) {
     try {
-        return source.listAll(folders).filter(notLoopsOwn(source));
+        return source.listAll(folders);
     } catch {
         return [];
     }
@@ -81,8 +77,7 @@ export interface LibraryImport {
 }
 
 /**
- * Make a chat a loop session on the agent that held it, in the folder it ran
- * in, or in `cwd` when that folder is gone or was never recorded. One already
+ * Make a chat a loop session, in the folder it ran in, or in `cwd` when that folder is gone or was never recorded. One already
  * imported comes back as the session it became, unless `again` asks for its
  * newer messages as a session of their own.
  */
@@ -112,10 +107,10 @@ export async function importLibraryChat(
     const session = await saveImportedChat(manager, {
         title: chat.title,
         entries: chat.entries,
-        origin: { source: source.id, chatId: chat.id, agent: source.pricing.agent, cwd: chat.cwd },
+        origin: { source: source.id, chatId: chat.id },
         calls: cost.calls,
         cwd,
-        model: (await agentModel(source, chat)) ?? defaultModel,
+        model: defaultModel,
     });
     return { sessionId: session.id, cwd, created: true };
 }
@@ -123,7 +118,7 @@ export async function importLibraryChat(
 export interface ImportedChatToSave {
     title: string;
     entries: readonly Entry[];
-    origin: { source: string; chatId: string; agent: string; cwd?: string };
+    origin: { source: string; chatId: string };
     calls: readonly ImportedCallCost[];
     /** Where the loop session works. */
     cwd: string;
@@ -147,42 +142,5 @@ export async function saveImportedChat(manager: SessionManager, chat: ImportedCh
         cwd: chat.cwd,
         calls: chat.calls,
     });
-    linkToAgentSession(session, chat);
     return session;
-}
-
-/** The agents whose own session a copy can be continued from. */
-const FORKABLE = new Set<string>(["claude-code", "codex-cli"] satisfies NativeAgentProviderId[]);
-
-/** Agents file sessions by folder, so one can only be continued from the folder it ran in. */
-function linkToAgentSession(session: Session, { origin, cwd }: ImportedChatToSave): void {
-    if (!FORKABLE.has(origin.agent) || !origin.cwd || resolve(origin.cwd) !== resolve(cwd)) return;
-    const spoken = session.getBranch().filter((entry) => entry.type === "message");
-    const lastPromptId = spoken[answeredMessages(spoken) - 1]?.id;
-    setSessionLink(origin.agent as NativeAgentProviderId, session.id, {
-        nativeId: origin.chatId,
-        seen: answeredMessages(toModelMessages(session)),
-        updatedAt: Date.now(),
-        fork: true,
-        ...(lastPromptId ? { lastPromptId } : {}),
-    });
-}
-
-/** The chat's own model on the agent that ran it, when that agent is signed in here. */
-async function agentModel(source: ChatSource, chat: ImportedChat): Promise<string | undefined> {
-    const last = chat.calls?.findLast((call) => call.model)?.model;
-    switch (source.pricing.agent) {
-        case "claude-code": {
-            const models = (await probeClaudeCode())?.models ?? [];
-            const model = models.find((m) => m.value === last || m.resolvedModel === last) ?? models[0];
-            return model && `claude-code/${model.value}`;
-        }
-        case "codex-cli": {
-            const models = (await probeCodex())?.models ?? [];
-            const model = models.find((m) => m.slug === last) ?? models[0];
-            return model && `codex-cli/${model.slug}`;
-        }
-        default:
-            return undefined;
-    }
 }

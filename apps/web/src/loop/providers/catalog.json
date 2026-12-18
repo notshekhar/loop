@@ -243,58 +243,22 @@
     {
       "id": "claude-code",
       "label": "Claude Code",
-      "tagline": "Your installed Claude Code, on its own sign-in — loop stores nothing.",
-      "icon": "claude-code",
-      "keysUrl": "https://docs.claude.com/en/docs/claude-code/setup",
-      "login": [
-        {
-          "method": "detect",
-          "label": "Detect Claude Code",
-          "hint": "Needs the `claude` CLI on this machine, signed in (`claude auth login`). Set LOOP_CLAUDE_CODE_BIN to use a specific binary."
-        }
-      ]
+      "icon": "claude-code"
     },
     {
       "id": "cursor-agent",
       "label": "Cursor",
-      "tagline": "Your installed Cursor agent CLI, on its own sign-in — loop stores nothing.",
-      "icon": "cursor-agent",
-      "keysUrl": "https://cursor.com/cli",
-      "login": [
-        {
-          "method": "detect",
-          "label": "Detect Cursor CLI",
-          "hint": "Needs `cursor-agent` on this machine, signed in (`cursor-agent login`) or with CURSOR_API_KEY set. Set LOOP_CURSOR_AGENT_BIN to use a specific binary."
-        }
-      ]
+      "icon": "cursor-agent"
     },
     {
       "id": "codex-cli",
       "label": "Codex",
-      "tagline": "Your installed Codex CLI, on its own sign-in — loop stores nothing.",
-      "icon": "codex-cli",
-      "keysUrl": "https://developers.openai.com/codex/cli",
-      "login": [
-        {
-          "method": "detect",
-          "label": "Detect Codex",
-          "hint": "Needs the `codex` CLI on this machine, signed in (`codex login`). Set LOOP_CODEX_BIN to use a specific binary."
-        }
-      ]
+      "icon": "codex-cli"
     },
     {
       "id": "antigravity",
       "label": "Antigravity",
-      "tagline": "Your installed Antigravity CLI (agy), on its own sign-in — loop stores nothing.",
-      "icon": "antigravity",
-      "keysUrl": "https://antigravity.google",
-      "login": [
-        {
-          "method": "detect",
-          "label": "Detect Antigravity",
-          "hint": "Needs the `agy` CLI on this machine, signed in (run `agy` once). Set LOOP_ANTIGRAVITY_BIN to use a specific binary."
-        }
-      ]
+      "icon": "antigravity"
     }
   ]
 }

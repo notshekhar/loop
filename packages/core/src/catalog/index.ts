@@ -21,10 +21,6 @@ import {
     isKimiSubscriptionKey,
     listBedrockModels,
     listOllamaModels,
-    probeClaudeCode,
-    probeAntigravity,
-    probeCodex,
-    probeCursor,
     showOllamaModel,
     type BedrockModelSummary,
 } from "../providers";
@@ -65,17 +61,6 @@ const CHATGPT_FLOOR: MetadataFloor = {
 // Billed to the ChatGPT plan, so no per-token cost — even when the vendor
 // catalog knows the API price for the same slug.
 const PLAN_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
-// Native agents (Claude Code, Cursor) bill to the user's own subscription or
-// key inside the CLI, and manage their own context — so $0 here, and a window
-// generous enough that loop's meter is informational rather than a trigger.
-const NATIVE_AGENT_FLOOR: MetadataFloor = {
-    ...GATEWAY_FLOOR,
-    contextWindow: 200_000,
-    maxOutput: 64_000,
-    reasoning: true,
-    modalities: ["text", "image"],
-};
-
 const cacheStore = new CachedStore(
     `${PRODUCT_NAME}-agent-catalog`,
     { availability: {}, ts: 0, models: {}, modelsTs: 0 },
@@ -584,12 +569,10 @@ export interface GetCatalogOptions {
     /** Re-fetch provider model lists and models.dev instead of serving the cache. */
     refresh?: boolean;
     /**
-     * Also re-run the machine-local probes — the native-agent CLIs (Claude
-     * Code, Cursor, Codex, Antigravity) and the Bedrock credential chain —
-     * instead of their 1h stale-while-revalidate cache. Defaults to `refresh`.
-     * Each probe spawns a program (Claude Code's boots a whole session, with
-     * its hooks and MCP servers, just to list models), so a refresh that runs
-     * on every launch turns this off.
+     * Also re-run the machine-local probe of the Bedrock credential chain
+     * instead of its 1h stale-while-revalidate cache. Defaults to `refresh`.
+     * Resolving AWS credentials can run a credential process or hit IMDS, so
+     * a refresh that runs on every launch turns this off.
      */
     refreshLocal?: boolean;
 }
@@ -763,77 +746,6 @@ export async function getCatalog(opts: GetCatalogOptions = {}): Promise<Record<s
         );
     }
 
-    // Native agents: zero-login like ollama — present only when the CLI is
-    // installed AND signed in on this machine. Probed results are cached on
-    // disk (native-agents.json) and refreshed in the background.
-    const [claude, cursor, codex, antigravity] = await Promise.all([
-        probeClaudeCode({ refresh: refreshLocal }).catch(() => null),
-        probeCursor({ refresh: refreshLocal }).catch(() => null),
-        probeCodex({ refresh: refreshLocal }).catch(() => null),
-        probeAntigravity({ refresh: refreshLocal }).catch(() => null),
-    ]);
-    if (claude?.loggedIn) {
-        for (const m of claude.models) {
-            const id = `claude-code/${m.value}`;
-            out[id] = buildModelInfo(
-                id,
-                "claude-code" as ProviderId,
-                [
-                    { name: `Claude Code · ${m.displayName}`, cost: PLAN_COST },
-                    m.resolvedModel ? vendorCatalog.resolve(m.resolvedModel) : undefined,
-                ],
-                NATIVE_AGENT_FLOOR,
-            );
-            // Haiku-class models without adaptive thinking or effort still
-            // think with a budget, so every Claude Code model takes a level.
-            out[id].reasoning = true;
-        }
-    }
-    if (cursor?.loggedIn) {
-        for (const f of cursor.families) {
-            const id = `cursor-agent/${f.id}`;
-            const vendor = vendorCatalog.resolve(f.id.replace(/-fast$/, ""));
-            out[id] = buildModelInfo(
-                id,
-                "cursor-agent" as ProviderId,
-                [{ name: `Cursor · ${f.name}`, cost: PLAN_COST, reasoning: f.reasoning }, vendor],
-                { ...NATIVE_AGENT_FLOOR, reasoning: false },
-            );
-        }
-    }
-    if (codex?.loggedIn) {
-        for (const m of codex.models) {
-            const id = `codex-cli/${m.slug}`;
-            out[id] = buildModelInfo(
-                id,
-                "codex-cli" as ProviderId,
-                [
-                    {
-                        name: `Codex · ${m.name}`,
-                        cost: PLAN_COST,
-                        reasoning: m.efforts.length > 0,
-                        modalities: m.images ? ["text", "image"] : ["text"],
-                        ...(m.contextWindow ? { contextWindow: m.contextWindow } : {}),
-                    },
-                    vendorCatalog.resolve(m.slug),
-                ],
-                NATIVE_AGENT_FLOOR,
-            );
-        }
-    }
-    if (antigravity?.loggedIn) {
-        for (const f of antigravity.families) {
-            const id = `antigravity/${f.id}`;
-            const vendor = vendorCatalog.resolve(f.id);
-            out[id] = buildModelInfo(
-                id,
-                "antigravity" as ProviderId,
-                [{ name: `Antigravity · ${f.name}`, cost: PLAN_COST, reasoning: f.reasoning, modalities: ["text"] }, vendor],
-                { ...NATIVE_AGENT_FLOOR, reasoning: false },
-            );
-        }
-    }
-
     const overrides = readUserOverrides();
     for (const [id, patch] of Object.entries(overrides)) {
         out[id] = { ...(out[id] ?? ({} as ModelInfo)), ...patch, id } as ModelInfo;
@@ -852,7 +764,7 @@ let FALLBACK_BY_ID: Record<string, ModelInfo> | null = null;
  * $/MTok for a model named the way its VENDOR names it (`claude-opus-5-5`,
  * `anthropic/claude-opus-5-5-20261001`, `gpt-5.6-sol`) — what another agent's
  * logs record — rather than by a loop model id. Uses the same lookup that
- * prices loop's gateway and native-agent models: vendor-qualified first, then
+ * prices loop's gateway models: vendor-qualified first, then
  * the bare id, with or without a date suffix. Undefined when no catalog knows it.
  */
 export async function vendorModelPrices(modelId: string): Promise<ModelInfo["cost"] | undefined> {
@@ -888,8 +800,7 @@ export function getModelSync(id: string): ModelInfo | undefined {
  *
  * Being logged in is not the same as being usable, and three whole classes of
  * provider have no auth entry at all: ollama (a detected local daemon),
- * bedrock (AWS credentials from the environment), the native agents
- * (claude-code / cursor-agent / codex-cli / antigravity: a signed-in CLI on this machine), and custom gateways (stored
+ * bedrock (AWS credentials from the environment), and custom gateways (stored
  * under `customProviders`, keyed `custom:<name>`). Filtering a picker by
  * `listAuthorizedProviders()` silently hides all of them — which is exactly
  * what the Telegram and web model pickers were doing. Lives here, beside the
@@ -900,7 +811,7 @@ export async function listUsableProviders(): Promise<ProviderId[]> {
 
     // Zero-login providers announce themselves by landing in the catalog at
     // all: ollama once its daemon answers, bedrock once AWS creds resolve.
-    const ZERO_LOGIN = new Set<string>(["ollama", "bedrock", "claude-code", "cursor-agent", "codex-cli", "antigravity"]);
+    const ZERO_LOGIN = new Set<string>(["ollama", "bedrock"]);
     const catalog = await getCatalog();
     for (const model of Object.values(catalog)) {
         if (model.available && ZERO_LOGIN.has(model.provider) && !providers.includes(model.provider)) {

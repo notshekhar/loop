@@ -79,8 +79,8 @@ const ICONS: Record<string, Icon> = {
   vercel: VercelIcon,
   "amazon-bedrock": BedrockIcon,
   ollama: OllamaIcon,
-  // Native agents: loop drives the user's own CLI, so the mark is the
-  // product's, not the model vendor's.
+  // Coding agents loop no longer runs, still named by imported chats, their
+  // ledger rows and older sessions — the mark is the product's, not the vendor's.
   "claude-code": ClaudeCodeIcon,
   "cursor-agent": CursorIcon,
   // Codex and Antigravity have no mark of their own here; the vendor's stands in.

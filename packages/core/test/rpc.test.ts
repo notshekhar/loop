@@ -47,16 +47,8 @@ let RpcServer: any, startSocketServer: any, RpcClient: any;
 let realProviders: typeof import("../src/providers");
 let providersMockActive = true;
 
-const NATIVE_BIN_VARS = ["LOOP_CLAUDE_CODE_BIN", "LOOP_CURSOR_AGENT_BIN", "LOOP_CODEX_BIN", "LOOP_ANTIGRAVITY_BIN"] as const;
-const prevNativeBins = NATIVE_BIN_VARS.map((name) => process.env[name]);
-
 beforeAll(async () => {
     process.env.HOME = HOME;
-    // config.reload refreshes the catalog, which probes the native agents (Claude Code, Cursor, Codex, Antigravity).
-    // Their answers are cached in the REAL home's config (os.homedir() ignores
-    // $HOME under Bun), so the test must never run the user's CLIs: point both
-    // at a binary that doesn't exist and the probes find nothing to ask.
-    for (const name of NATIVE_BIN_VARS) process.env[name] = join(HOME, "no-such-binary");
     // The session store must land under the temp HOME too — the db path is
     // resolved lazily, so an explicit override beats load-order roulette.
     const { setDbPathForTests } = await import("../src/sessions");
@@ -99,10 +91,6 @@ afterAll(async () => {
     const { setDbPathForTests } = await import("../src/sessions");
     setDbPathForTests(null);
     process.env.HOME = prevHome;
-    NATIVE_BIN_VARS.forEach((name, i) => {
-        if (prevNativeBins[i] === undefined) delete process.env[name];
-        else process.env[name] = prevNativeBins[i];
-    });
     rmSync(HOME, { recursive: true, force: true });
     rmSync(CWD, { recursive: true, force: true });
 });
@@ -964,12 +952,12 @@ describe("rpc: approval prompts", () => {
         const { getBashApprovalBridge } = await import("../src/tools/approval-bridge");
         let decision: unknown;
         const t = await insideTurn(async () => {
-            decision = await getBashApprovalBridge()!.confirm({ kind: "tool", command: "WebFetch(example.com)", cwd: CWD, patterns: ["WebFetch(domain:example.com)"] });
+            decision = await getBashApprovalBridge()!.confirm({ kind: "path", command: "/etc/hosts", cwd: CWD, patterns: [] });
         });
         await until(() => prompted(t.events).length > 0);
         const [asked] = prompted(t.events);
-        // An agent keeps only allow rules: no "never" for its tools.
-        expect(asked.choices.map((c) => c.decision)).toEqual(["once", "always", "deny"]);
+        // A file-access prompt is once-or-deny: nothing to remember.
+        expect(asked.choices.map((c) => c.decision)).toEqual(["once", "deny"]);
         await t.call("session.approve", { approvalId: asked.approvalId, decision: "deny" });
         await until(t.finished);
         expect(decision).toBe("deny");
@@ -984,38 +972,6 @@ describe("rpc: approval prompts", () => {
         const { call } = harness();
         expect((await call("session.approve", { approvalId: "approval-999", decision: "once" })).result.ok).toBe(false);
         expect((await call("session.approve", { approvalId: "approval-1", decision: "yes please" })).result.ok).toBe(false);
-    });
-});
-
-describe("rpc: a native agent's own todo list", () => {
-    test("becomes loop's checklist — the event clients draw it from, and the saved session", async () => {
-        // What a native provider streams for Claude Code's TodoWrite or Codex's plan.
-        const plan = { todos: [{ step: "Read the code", status: "completed" }, { step: "Fix it", status: "inProgress" }] };
-        doStreamImpl = async () =>
-            streamOf([
-                { type: "tool-input-start", id: "p1", toolName: "todo", providerExecuted: true, dynamic: true },
-                { type: "tool-input-end", id: "p1" },
-                { type: "tool-call", toolCallId: "p1", toolName: "todo", input: JSON.stringify(plan), providerExecuted: true, dynamic: true },
-                { type: "tool-result", toolCallId: "p1", toolName: "todo", result: "ok", dynamic: true },
-                { type: "text-start", id: "t0" },
-                { type: "text-delta", id: "t0", delta: "on it" },
-                { type: "text-end", id: "t0" },
-                { type: "finish", finishReason: { unified: "stop", raw: "end_turn" }, usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } },
-            ]);
-        const { call, events } = harness();
-        const created = await call("session.create", { cwd: CWD, provider: "anthropic", model: MODEL });
-        const sessionId = created.result.sessionId as string;
-        await call("session.send", { sessionId, input: "fix it" });
-        await until(() => events().some((p) => p.sessionId === sessionId && p.part.type === "finish"));
-
-        const update = events().find((p) => p.part.type === "todo-update")?.part.data as { items: unknown[] } | undefined;
-        const expected = [
-            { content: "Read the code", status: "completed" },
-            { content: "Fix it", status: "in_progress" },
-        ];
-        expect(update?.items).toEqual(expected);
-        const { getSessionTodos } = await import("../src/tools/todo");
-        expect(getSessionTodos(sessionId)).toEqual(expected);
     });
 });
 

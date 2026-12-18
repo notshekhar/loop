@@ -13,7 +13,6 @@ const WORDING: Record<PendingApproval["requestKind"], { summary: string; detail:
   "file-change": { summary: "File-change approval requested", detail: "File change" },
   bash: { summary: "Run this command?", detail: "Command" },
   path: { summary: "Allow this file access?", detail: "File" },
-  tool: { summary: "Allow this tool call?", detail: "The agent's tool call" },
   plan: { summary: "The agent wants to enter plan mode", detail: "Why" },
   "exit-plan": { summary: "Plan ready — leave plan mode and implement it?", detail: "Plan" },
 };

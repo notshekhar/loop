@@ -5,7 +5,7 @@
  * accrual it shares with runSubagent live in model-call.ts.
  */
 import type { ModelMessage } from "ai";
-import { getModel, isNativeAgentProvider, parseModelId } from "../providers";
+import { getModel, parseModelId } from "../providers";
 import { getCatalog, modelInfoIn } from "../catalog";
 import { DEFAULT_AUTO_COMPACT_THRESHOLD, getSetting } from "../settings";
 import { getExtensionHost } from "../extensions";
@@ -30,7 +30,6 @@ import {
 import { assembleTurnTools } from "./turn/tools";
 import { foldIntoCodeTool, isCodeModeOn } from "./turn/code-mode";
 import { buildTurnSystemPrompt, notePrefixChange } from "./turn/system-prompt";
-import { buildNativeAgentPrompt, forwardNativeProgress, mirrorNativeTodos } from "./turn/native-agent";
 import {
     compactBeforeFirstStep,
     commitRequestedBoundary,
@@ -115,8 +114,6 @@ interface PreparedTurn {
     turnContext: TurnContext;
     request: TurnRequest;
     compaction: TurnCompactionDeps;
-    /** Native agents compact their own context; loop's thresholds stay informational. */
-    ownsContext: boolean;
 }
 
 async function runTurnInner(opts: RunTurnOptions): Promise<void> {
@@ -127,12 +124,7 @@ async function runTurnInner(opts: RunTurnOptions): Promise<void> {
 
     const turn = await prepareTurn(opts);
     if (turn.modelInfo) {
-        const measured = await compactBeforeFirstStep(
-            turn.compaction,
-            turn.modelInfo,
-            turn.ownsContext,
-            turn.turnContext,
-        );
+        const measured = await compactBeforeFirstStep(turn.compaction, turn.modelInfo, turn.turnContext);
         if (!measured) return endTurnEarly(opts);
         turn.turnContext = measured;
     }
@@ -144,18 +136,10 @@ async function runTurnInner(opts: RunTurnOptions): Promise<void> {
         call: turn.request.call,
         provider: turn.provider,
         modelInfo: turn.modelInfo,
-        session: opts.session,
-        cwd: opts.cwd,
         turnContext: turn.turnContext,
     });
 
-    const stopProgress = turn.ownsContext ? forwardNativeProgress(opts.session.id, opts.emitter) : undefined;
-    let state: Awaited<ReturnType<typeof streamTurn>>;
-    try {
-        state = await streamTurn(opts, turn, createMessageBuilder(opts.session, attachments, injected));
-    } finally {
-        stopProgress?.();
-    }
+    const state = await streamTurn(opts, turn, createMessageBuilder(opts.session, attachments, injected));
 
     scheduleTurnRecap(opts, state.assistantText, state.toolsUsed);
     scheduleIdleCompaction({
@@ -163,7 +147,6 @@ async function runTurnInner(opts: RunTurnOptions): Promise<void> {
         request: turn.request,
         provider: turn.provider,
         modelInfo: turn.modelInfo,
-        ownsContext: turn.ownsContext,
         lastStepUsage: state.lastStepUsage,
         overheadTokens: turn.compaction.overheadTokens,
     });
@@ -204,7 +187,7 @@ async function prepareTurn(opts: RunTurnOptions): Promise<PreparedTurn> {
     const hooked = withToolHooks(toolsForTurn as typeof assembled.fullToolSet, hookCtx);
     // What the model is offered: the hooked tools, or in Code Mode the direct
     // ones plus `code`. Everything sized or hashed from "the tools" uses this.
-    const codeMode = isCodeModeOn(provider);
+    const codeMode = isCodeModeOn();
     const tools = codeMode
         ? ((await foldIntoCodeTool(hooked, {
               emitter: opts.emitter,
@@ -215,11 +198,8 @@ async function prepareTurn(opts: RunTurnOptions): Promise<PreparedTurn> {
         : hooked;
     // Extension middleware may transform the system prompt, scoped by ctx.agent.
     // The prompt still names every tool: in Code Mode they are called from scripts.
-    const ownsContext = isNativeAgentProvider(provider);
     const system = await applySystemPrompt(
-        ownsContext
-            ? buildNativeAgentPrompt(provider, cwd, project)
-            : buildTurnSystemPrompt(toolsForTurn, { ...project, cwd, agentPrompt: assembled.agentPrompt, codeMode }),
+        buildTurnSystemPrompt(toolsForTurn, { ...project, cwd, agentPrompt: assembled.agentPrompt, codeMode }),
         turnContext,
     );
     notePrefixChange(session.id, system, tools);
@@ -244,7 +224,6 @@ async function prepareTurn(opts: RunTurnOptions): Promise<PreparedTurn> {
             overheadTokens: estimateOverheadTokens(system, tools),
             threshold: getSetting("autoCompactThreshold") ?? DEFAULT_AUTO_COMPACT_THRESHOLD,
         },
-        ownsContext,
     };
 }
 
@@ -269,7 +248,7 @@ async function streamTurn(
     const billing = createStepBilling(tracker, modelId, { cwd, sessionPub: session.info.id, source: ledgerSource });
     const persister = new StepPersister(session, modelId, billing);
     const midTurn = new MidTurnCompaction(
-        turn.modelInfo !== undefined && !turn.ownsContext,
+        turn.modelInfo !== undefined,
         session,
         turn.modelInfo,
         turn.compaction,
@@ -282,8 +261,6 @@ async function streamTurn(
         // Not reported yet: the attempt loop may still recover from it.
         (err) => isRetryableStreamError(err) || (!overflow.recovered && isContextOverflowError(err)),
         () => midTurn.dueAt !== undefined,
-        // A checklist that failed to save must not fail the agent's turn.
-        (input) => void mirrorNativeTodos({ sessionId: session.id, session, emitter }, input).catch(() => {}),
     );
     const hooks = {
         toolsForTurn: turn.toolsForTurn,

@@ -1,17 +1,24 @@
-import { NATIVE_AGENT_PART_KEY, stringify, type NativeAgentProviderId } from "./shared";
-
 /**
- * A native agent's tool calls were executed inside the agent, and their
- * results sit in the same assistant message (provider-executed). Any other
- * model reading that history would see tool calls it never made and has no
- * results for in its own protocol — OpenAI-style APIs reject the request
- * outright ("assistant message with tool_calls must be followed by tool
- * messages"). So for model-bound history those parts become plain text: the
- * record of what the agent did survives, the protocol stays valid.
+ * Turns that older loop versions ran on a native agent (Claude Code, Cursor,
+ * Codex, Antigravity — the agent's own CLI behind loop). Their tool calls ran
+ * inside that agent, and their results sit in the same assistant message,
+ * tagged with the agent that ran them.
  *
- * Loop's stored transcript is untouched — this only shapes what is sent.
+ * loop no longer runs those agents (that moved to the fx app), but their
+ * sessions still resume. Any model reading that history would see tool calls
+ * it never made and has no results for in its own protocol — OpenAI-style
+ * APIs reject the request outright ("assistant message with tool_calls must
+ * be followed by tool messages"). So for model-bound history those parts
+ * become plain text: the record of what the agent did survives, the protocol
+ * stays valid.
+ *
+ * The stored transcript is untouched — this only shapes what is sent.
  */
-const LABEL: Record<NativeAgentProviderId, string> = {
+
+/** The providerOptions key those turns stamped on each part. */
+const PART_KEY = "nativeAgent";
+
+const LABEL: Record<string, string> = {
     "claude-code": "Claude Code",
     "cursor-agent": "Cursor",
     "codex-cli": "Codex",
@@ -21,9 +28,18 @@ const RESULT_LIMIT = 4_000;
 
 type Part = { type?: string; providerOptions?: Record<string, unknown>; [k: string]: unknown };
 
-function nativeProvider(part: Part): NativeAgentProviderId | undefined {
-    const tag = part.providerOptions?.[NATIVE_AGENT_PART_KEY] as { provider?: NativeAgentProviderId } | undefined;
+function nativeProvider(part: Part): string | undefined {
+    const tag = part.providerOptions?.[PART_KEY] as { provider?: string } | undefined;
     return tag?.provider;
+}
+
+function stringify(value: unknown): string {
+    if (typeof value === "string") return value;
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return String(value);
+    }
 }
 
 function resultText(output: unknown): string {
@@ -49,7 +65,8 @@ export function flattenNativeAgentParts(content: unknown[]): unknown[] {
             continue;
         }
         if (part.type === "tool-call") {
-            out.push({ type: "text", text: `[${LABEL[provider]} ran ${String(part.toolName)}: ${stringify(part.input)}]` });
+            const label = LABEL[provider] ?? provider;
+            out.push({ type: "text", text: `[${label} ran ${String(part.toolName)}: ${stringify(part.input)}]` });
         } else if (part.type === "tool-result") {
             out.push({ type: "text", text: `[${String(part.toolName)} result]\n${resultText(part.output)}` });
         }
