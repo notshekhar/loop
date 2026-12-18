@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.4.0] - 2026-12-19
+
+### Added
+
+- **`loop acp`.** loop runs as an [Agent Client Protocol](https://agentclientprotocol.com) agent on stdin/stdout, so fx, Zed and other ACP clients can run it beside Claude Code and Codex. A thread streams text, thinking, tool calls, approvals, questions, usage and cost, with loop's own models, settings, MCP servers and skills. Sessions it starts are ordinary loop sessions: they show in `loop sessions` and the TUI.
+
+### Changed
+
+- **`loop serve` hosts no web UI.** It is now only the WebSocket host that other loop TUIs and `/rc` connect to, so the binary no longer bundles a web app. Opening its URL in a browser says so.
+- Edit diffs use Bun's built-in diff instead of the `diff` package: the same output, about 2.6x faster.
+- loop is built, linted and tested on Bun 1.5 (`bun check`, `bun lint`, `bun fmt`, `bun test`), without TypeScript or Prettier.
+
+### Removed
+
+- The desktop and phone apps are no longer built or released. Existing releases stay up, and the code stays in the repo. fx is the desktop app now.
+
 ## [1.3.0] - 2026-12-18
 
 ### Removed
