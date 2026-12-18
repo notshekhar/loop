@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0] - 2026-12-18
+
+### Removed
+
+- **Native agents.** loop no longer runs Claude Code, Codex, Cursor or Antigravity through their own CLIs, in the terminal or the desktop app. External agents now live in their own app, fx. Their models leave the model list and their entries leave Settings → Providers.
+- **Plan limits.** The composer's plan rings and the Usage page's plan section are gone: they asked the Claude Code and Codex CLIs.
+
+### Changed
+
+- Imported Claude Code, Codex and Cursor chats become plain loop sessions on your default model, instead of resuming inside the agent.
+- Sessions that ran on a native agent still open and continue on any model. Picking one of those old models now says the agent moved to fx, instead of "Unknown provider".
+
 ## [1.2.0] - 2026-12-16
 
 ### Added
