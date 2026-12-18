@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { clearLiveTurn } from "../handlers/liveTurn.ts";
 import { threadStream } from "../handlers/thread.ts";

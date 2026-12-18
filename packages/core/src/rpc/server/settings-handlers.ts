@@ -87,7 +87,7 @@ const WEB_SETTINGS: ReadonlyArray<{ key: keyof AppSettings; label: string; descr
     },
     {
         key: "serve",
-        label: "serve (web UI)",
+        label: "serve (remote host)",
         description: "allow loop serve — turning this off blocks the NEXT serve start",
         def: false,
     },

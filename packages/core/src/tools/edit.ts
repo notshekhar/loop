@@ -106,6 +106,7 @@ export function createEditTool(ctx: EditToolContext) {
                 cwd: ctx.cwd,
                 what: `Editing \`${path}\``,
                 signal,
+                toolCallId: options?.toolCallId,
             });
 
             return withFileMutationQueue(absolutePath, async () => {

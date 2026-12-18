@@ -1,6 +1,6 @@
 export { type BranchMap, type BranchPrompt, buildBranchMap, type ForkedSession, type PromptVersion } from "./branch-map";
 export { Session, extractMessageText, generateEntryId, type SessionTreeNode } from "./session";
-export { SessionManager, type SessionInfo, type NewSessionOptions } from "./manager";
+export { newSessionId, SessionManager, type SessionInfo, type NewSessionOptions } from "./manager";
 export { adaptSessionEntry } from "./session-adapter";
 export {
     buildSessionTreeView,

@@ -1,6 +1,6 @@
 import type { PreviewOpenInput, PreviewSessionSnapshot, ScopedThreadRef } from "@loop/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   applyPreviewServerSnapshot,

@@ -84,6 +84,7 @@ export const FLAG_SPECS: Record<string, FlagSpec> = {
     install: { name: "install", takesValue: false, description: "Write the man page to the manpath" },
     path: { name: "path", takesValue: false, description: "Print the man page source instead of opening it" },
     socket: { name: "socket", takesValue: false, description: "Listen on a unix socket instead of stdio" },
+    login: { name: "login", takesValue: false, description: "Sign in instead of serving (used by ACP clients)" },
     terminal: {
         name: "terminal",
         takesValue: false,
@@ -145,8 +146,9 @@ export const COMMANDS: CommandSpec[] = [
         aliases: ["gateway", "telegram"],
         subcommands: ["status", "stop", "telegram"],
     },
-    { name: "serve", description: "Web UI + WebSocket RPC", flags: ["host", "port", "terminal", "no-terminal"] },
+    { name: "serve", description: "Host this machine for remote TUIs (WebSocket RPC)", flags: ["host", "port", "terminal", "no-terminal"] },
     { name: "rpc", description: "JSON-RPC server", subcommands: ["stop"], flags: ["socket"] },
+    { name: "acp", description: "Agent Client Protocol agent on stdio (fx, Zed)", flags: ["login"] },
     {
         name: "install",
         description: "Install an extension, or the desktop app (install desktop)",

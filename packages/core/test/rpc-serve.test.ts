@@ -547,8 +547,7 @@ describe("startWebServer", () => {
     beforeAll(() => {
         storedToken = undefined;
         // port 0 = OS-assigned free port; keeps parallel test runs collision-free.
-        // No UI: these cover the token, the socket and the RPC surface.
-        handle = startWebServer({ port: 0, webAppDir: null });
+        handle = startWebServer({ port: 0 });
         token = getOrCreateServeToken();
     });
     afterAll(() => {
@@ -562,12 +561,12 @@ describe("startWebServer", () => {
         expect(handle.networkUrls).toEqual([]);
     });
 
-    test("with no UI built, pages say how to build it — still behind the token", async () => {
+    test("hosts no web UI: pages 404, still behind the token", async () => {
         expect((await fetch(base() + "/")).status).toBe(401);
         expect((await fetch(base() + "/?token=wrong")).status).toBe(401);
         const res = await fetch(base() + `/?token=${token}`);
-        expect(res.status).toBe(503);
-        expect(await res.text()).toContain("bun run --filter @loop/web build");
+        expect(res.status).toBe(404);
+        expect(await res.text()).toContain("hosts no web UI");
     });
 
     test("the WS upgrade rejects bad tokens", async () => {
@@ -782,64 +781,19 @@ async function openSocket(port: number, token: string) {
     };
 }
 
-describe("serve hosts the desktop app", () => {
+describe("the serve workspace over the socket", () => {
     useTempSessionDb();
 
     let handle: ServeHandle;
     let token: string;
-    let appDir: string;
-    const base = () => `http://127.0.0.1:${handle.port}`;
 
     beforeAll(() => {
         storedToken = undefined;
-        appDir = mkdtempSync(join(tmpdir(), "loop-web-app-"));
-        mkdirSync(join(appDir, "assets"));
-        writeFileSync(join(appDir, "index.html"), "<!doctype html><title>desktop app</title>");
-        writeFileSync(join(appDir, "assets", "app-abc123.js"), "console.log('app')");
-        writeFileSync(join(appDir, "favicon.ico"), "ico");
-        handle = startWebServer({ port: 0, webAppDir: appDir });
+        handle = startWebServer({ port: 0 });
         token = getOrCreateServeToken();
     });
     afterAll(() => {
         handle.stop();
-    });
-
-    test("the page never embeds the token — it arrives in the URL and leaves as a cookie", async () => {
-        const html = await (await fetch(base() + `/?token=${token}`)).text();
-        expect(html).not.toContain(token);
-    });
-
-    test("the token page load serves the app and leaves an HttpOnly cookie", async () => {
-        const res = await fetch(base() + `/?token=${token}`);
-        expect(res.status).toBe(200);
-        expect(await res.text()).toContain("<title>desktop app</title>");
-        const cookie = res.headers.get("set-cookie") ?? "";
-        expect(cookie).toContain(`loop_serve=${token}`);
-        expect(cookie).toContain("HttpOnly");
-        expect(cookie).toContain("SameSite=Strict");
-    });
-
-    test("assets need the token or the cookie, never neither", async () => {
-        expect((await fetch(base() + "/assets/app-abc123.js")).status).toBe(401);
-        const withCookie = await fetch(base() + "/assets/app-abc123.js", {
-            headers: { cookie: `loop_serve=${token}` },
-        });
-        expect(withCookie.status).toBe(200);
-        expect(withCookie.headers.get("content-type")).toContain("text/javascript");
-        // Hashed assets are immutable; the shell must always be revalidated.
-        expect(withCookie.headers.get("cache-control")).toContain("immutable");
-        const wrongCookie = await fetch(base() + "/assets/app-abc123.js", { headers: { cookie: "loop_serve=nope" } });
-        expect(wrongCookie.status).toBe(401);
-    });
-
-    test("routes get the app shell; missing assets and traversal 404", async () => {
-        const cookie = { headers: { cookie: `loop_serve=${token}` } };
-        const route = await fetch(base() + "/settings/general", cookie);
-        expect(route.status).toBe(200);
-        expect(await route.text()).toContain("<title>desktop app</title>");
-        expect(route.headers.get("cache-control")).toBe("no-cache");
-        expect((await fetch(base() + "/assets/missing.js", cookie)).status).toBe(404);
-        expect((await fetch(base() + "/%2e%2e/%2e%2e/etc/passwd.txt", cookie)).status).toBe(404);
     });
 
     test("the workspace answers over the socket: browse a folder", async () => {
@@ -904,35 +858,11 @@ describe("serve workspace terminal gate", () => {
     });
 });
 
-describe("the packed web UI", () => {
-    test("pack → unpack round-trips every shipped file and leaves out source maps", async () => {
-        const { packWebApp, unpackWebApp } = await import("../src/rpc/web-app-pack");
-        const dir = mkdtempSync(join(tmpdir(), "loop-web-pack-"));
-        mkdirSync(join(dir, "assets", "fonts"), { recursive: true });
-        writeFileSync(join(dir, "index.html"), "<title>x</title>");
-        writeFileSync(join(dir, "assets", "app.js"), "app()");
-        writeFileSync(join(dir, "assets", "app.js.map"), "{}");
-        writeFileSync(join(dir, "assets", "fonts", "f.woff2"), new Uint8Array([0, 1, 2, 255]));
-        writeFileSync(join(dir, "mockServiceWorker.js"), "msw");
-        const files = unpackWebApp(packWebApp(dir));
-        expect([...files.keys()].sort()).toEqual(["/assets/app.js", "/assets/fonts/f.woff2", "/index.html"]);
-        expect(new TextDecoder().decode(files.get("/assets/app.js"))).toBe("app()");
-        expect([...files.get("/assets/fonts/f.woff2")!]).toEqual([0, 1, 2, 255]);
-    });
-
-    test("a folder that is not a web build is refused at build time", async () => {
-        const { packWebApp } = await import("../src/rpc/web-app-pack");
-        expect(() => packWebApp(mkdtempSync(join(tmpdir(), "loop-web-empty-")))).toThrow("index.html");
-    });
-});
-
-// How another device adds this machine (serve-pairing.ts): the same three
-// steps the shared web/mobile client runtime takes.
 describe("pairing another device", () => {
     let handle: ServeHandle;
     let base: string;
     beforeAll(() => {
-        handle = startWebServer({ port: 0, webAppDir: null, version: "9.9.9" });
+        handle = startWebServer({ port: 0, version: "9.9.9" });
         base = `http://127.0.0.1:${handle.port}`;
     });
     afterAll(() => handle.stop());

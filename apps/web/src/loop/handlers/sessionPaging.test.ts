@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { LoopHost } from "../transport.ts";
 import {

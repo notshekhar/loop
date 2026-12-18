@@ -2,7 +2,7 @@
  * The insight readers, at the edges that actually bite: an older loop, and a
  * loop that answers with a number it should not be trusted on.
  */
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { readCostStats, readSessionCost, readSteak } from "./insights.ts";
 

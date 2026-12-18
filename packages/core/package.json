@@ -66,7 +66,6 @@
     "ai": "7.1.4",
     "aws4fetch": "^1.0.20",
     "configstore": "^8.0.0",
-    "diff": "^9.0.0",
     "ollama-ai-provider-v2": "^3.5.1",
     "quickjs-wasi": "3.6.2",
     "ulid": "^3.0.0",

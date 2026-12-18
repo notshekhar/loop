@@ -3,7 +3,7 @@
  * Used by both edit.ts (for execution) and tool-execution.ts (for preview rendering).
  */
 
-import * as Diff from "diff";
+import { diff } from "bun";
 export function detectLineEnding(content: string): "\r\n" | "\n" {
     const crlfIdx = content.indexOf("\r\n");
     const lfIdx = content.indexOf("\n");
@@ -342,7 +342,7 @@ export function generateDiffString(
     newContent: string,
     contextLines = 4,
 ): { diff: string; firstChangedLine: number | undefined } {
-    const parts = Diff.diffLines(oldContent, newContent);
+    const parts = diff.lines(oldContent, newContent);
     const output: string[] = [];
 
     const oldLines = oldContent.split("\n");

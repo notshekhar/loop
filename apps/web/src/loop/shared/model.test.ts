@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import { ProviderDriverKind, ProviderInstanceId, type ModelCapabilities } from "@loop/contracts";
 
 import {

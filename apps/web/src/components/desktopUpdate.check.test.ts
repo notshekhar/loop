@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import type { DesktopUpdateCheckResult, DesktopUpdateState } from "@loop/contracts";
 
 import { canRunDesktopUpdateCheck, describeDesktopUpdateCheck, isDesktopUpdateCheckBusy } from "./desktopUpdate.check";

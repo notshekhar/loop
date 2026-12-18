@@ -1,5 +1,5 @@
 import { EnvironmentId, ThreadId } from "@loop/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { closeTab, createTab, stopBrowserRecording } = vi.hoisted(() => ({
   closeTab: vi.fn<(tabId: string) => Promise<void>>(async () => undefined),

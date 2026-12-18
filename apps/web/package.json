@@ -8,7 +8,7 @@
     "build": "vp build",
     "preview": "vp preview",
     "typecheck": "bun check",
-    "test": "vp test run --passWithNoTests --project unit"
+    "test": "bun test --isolate=modules --timeout 15000 src"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
@@ -67,7 +67,6 @@
     "babel-plugin-react-compiler": "1.0.0",
     "msw": "2.12.11",
     "tailwindcss": "^4.0.0",
-    "typescript": "~6.0.3",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   }

@@ -6,7 +6,7 @@
  * `runTurn` persists that input verbatim. Everything here is about the seam
  * between that and a GUI that has to draw a bubble.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { renderTranscript } from "./renderTranscript.ts";
 

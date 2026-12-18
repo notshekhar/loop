@@ -71,6 +71,12 @@ async function main(): Promise<void> {
         case "rpc":
             (await commands()).cmdRpc(args);
             return;
+        case "acp":
+            // An ACP client's Terminal Auth runs the agent's own command with
+            // --login: sign in to a provider, then the client tries again.
+            if (args.flags.login) await (await commands()).cmdLogin(undefined);
+            else await (await import("./acp")).runAcp(VERSION);
+            return;
         case "serve":
             (await commands()).cmdServe(args);
             return;

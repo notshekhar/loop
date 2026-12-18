@@ -76,6 +76,7 @@ export function approvalEvent(approvalId: string, req: BashApprovalRequest) {
         cwd: req.cwd,
         patterns: req.patterns,
         ...(req.title ? { title: req.title } : {}),
+        ...(req.toolCallId ? { toolCallId: req.toolCallId } : {}),
         choices: approvalChoices(req),
     };
 }

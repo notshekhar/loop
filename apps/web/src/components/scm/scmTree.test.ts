@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import type { ScmRow } from "./scmGroups";
 import { type ScmTreeDirectory, buildTree } from "./scmTree";

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import { ProviderDriverKind, type ProviderOptionDescriptor } from "@loop/contracts";
 import { buildTraitsTriggerDisplay } from "./TraitsPicker";
 

@@ -1,5 +1,5 @@
 import type { ScopedThreadRef } from "@loop/contracts";
-import { assert, describe, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import {
   buildVisibleToastLayout,
   shouldHideCollapsedToastContent,
@@ -8,15 +8,15 @@ import {
 
 describe("shouldHideCollapsedToastContent", () => {
   it("keeps a single visible toast readable", () => {
-    assert.equal(shouldHideCollapsedToastContent(0, 1), false);
+    expect(shouldHideCollapsedToastContent(0, 1)).toBe(false);
   });
 
   it("keeps the front-most toast readable in a visible stack", () => {
-    assert.equal(shouldHideCollapsedToastContent(0, 3), false);
+    expect(shouldHideCollapsedToastContent(0, 3)).toBe(false);
   });
 
   it("hides non-front toasts until the stack is expanded", () => {
-    assert.equal(shouldHideCollapsedToastContent(1, 3), true);
+    expect(shouldHideCollapsedToastContent(1, 3)).toBe(true);
   });
 });
 
@@ -30,19 +30,16 @@ describe("buildVisibleToastLayout", () => {
 
     const layout = buildVisibleToastLayout(visibleToasts);
 
-    assert.equal(layout.frontmostHeight, 48);
-    assert.deepEqual(
-      layout.items.map(({ toast, visibleIndex, offsetY }) => ({
+    expect(layout.frontmostHeight).toBe(48);
+    expect(layout.items.map(({ toast, visibleIndex, offsetY }) => ({
         id: toast.id,
         visibleIndex,
         offsetY,
-      })),
-      [
+      }))).toEqual([
         { id: "a", visibleIndex: 0, offsetY: 0 },
         { id: "b", visibleIndex: 1, offsetY: 48 },
         { id: "c", visibleIndex: 2, offsetY: 120 },
-      ],
-    );
+      ]);
   });
 
   it("reflows live toasts forward when the front toast is dismissed", () => {
@@ -55,21 +52,18 @@ describe("buildVisibleToastLayout", () => {
     const layout = buildVisibleToastLayout(visibleToasts);
 
     // frontmost height should be the first live toast, not the ending one
-    assert.equal(layout.frontmostHeight, 72);
-    assert.deepEqual(
-      layout.items.map(({ toast, visibleIndex, offsetY }) => ({
+    expect(layout.frontmostHeight).toBe(72);
+    expect(layout.items.map(({ toast, visibleIndex, offsetY }) => ({
         id: toast.id,
         visibleIndex,
         offsetY,
-      })),
-      [
+      }))).toEqual([
         // Ending toast stays at its front slot; data-ending-style drives its exit
         { id: "a", visibleIndex: 0, offsetY: 0 },
         // Live toasts get fresh indices starting at 0 so they move up in sync
         { id: "b", visibleIndex: 0, offsetY: 0 },
         { id: "c", visibleIndex: 1, offsetY: 72 },
-      ],
-    );
+      ]);
   });
 
   it("keeps a non-front ending toast at its current slot so it exits straight", () => {
@@ -82,14 +76,12 @@ describe("buildVisibleToastLayout", () => {
     const layout = buildVisibleToastLayout(visibleToasts);
 
     // front toast stays, so frontmost height is unchanged
-    assert.equal(layout.frontmostHeight, 48);
-    assert.deepEqual(
-      layout.items.map(({ toast, visibleIndex, offsetY }) => ({
+    expect(layout.frontmostHeight).toBe(48);
+    expect(layout.items.map(({ toast, visibleIndex, offsetY }) => ({
         id: toast.id,
         visibleIndex,
         offsetY,
-      })),
-      [
+      }))).toEqual([
         // Front live toast — unaffected
         { id: "a", visibleIndex: 0, offsetY: 0 },
         // Ending toast keeps its pre-dismissal slot so its horizontal exit
@@ -97,8 +89,7 @@ describe("buildVisibleToastLayout", () => {
         { id: "b", visibleIndex: 1, offsetY: 48 },
         // Live toast behind "b" slides forward into the vacated slot.
         { id: "c", visibleIndex: 1, offsetY: 48 },
-      ],
-    );
+      ]);
   });
 
   it("treats missing heights as zero", () => {
@@ -108,18 +99,15 @@ describe("buildVisibleToastLayout", () => {
       { id: "c", height: 30 },
     ]);
 
-    assert.equal(layout.frontmostHeight, 0);
-    assert.deepEqual(
-      layout.items.map(({ toast, offsetY }) => ({
+    expect(layout.frontmostHeight).toBe(0);
+    expect(layout.items.map(({ toast, offsetY }) => ({
         id: toast.id,
         offsetY,
-      })),
-      [
+      }))).toEqual([
         { id: "a", offsetY: 0 },
         { id: "b", offsetY: 0 },
         { id: "c", offsetY: 0 },
-      ],
-    );
+      ]);
   });
 });
 
@@ -130,20 +118,16 @@ describe("shouldRenderThreadScopedToast", () => {
   } as ScopedThreadRef;
 
   it("renders a toast scoped to the active thread ref", () => {
-    assert.equal(
-      shouldRenderThreadScopedToast(
+    expect(shouldRenderThreadScopedToast(
         {
           threadRef: activeThreadRef,
         },
         activeThreadRef,
-      ),
-      true,
-    );
+      )).toBe(true);
   });
 
   it("hides a scoped toast when the environment differs", () => {
-    assert.equal(
-      shouldRenderThreadScopedToast(
+    expect(shouldRenderThreadScopedToast(
         {
           threadRef: {
             environmentId: "environment-b",
@@ -151,20 +135,15 @@ describe("shouldRenderThreadScopedToast", () => {
           } as ScopedThreadRef,
         },
         activeThreadRef,
-      ),
-      false,
-    );
+      )).toBe(false);
   });
 
   it("keeps legacy thread-id scoped toasts working", () => {
-    assert.equal(
-      shouldRenderThreadScopedToast(
+    expect(shouldRenderThreadScopedToast(
         {
           threadId: "thread-1" as never,
         },
         activeThreadRef,
-      ),
-      true,
-    );
+      )).toBe(true);
   });
 });

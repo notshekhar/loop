@@ -1,5 +1,5 @@
 import type { RelayClientDeviceRecord } from "@loop/contracts/relay";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   mobileClientNotificationDetail,

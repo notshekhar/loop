@@ -358,6 +358,7 @@ export async function enforcePathPermission(opts: {
     /** The target is a directory being listed/searched. */
     dir?: boolean;
     signal?: AbortSignal;
+    toolCallId?: string;
 }): Promise<void> {
     // Use the platform separator: on Windows a `C:\proj` cwd never prefixes as
     // `C:\proj/`, so the cwd-relative form was never generated and a relative
@@ -391,6 +392,7 @@ export async function enforcePathPermission(opts: {
             cwd: opts.cwd,
             patterns: [],
             title: `rule ${rule.source} requires approval`,
+            toolCallId: opts.toolCallId,
         },
         { signal: opts.signal },
     );

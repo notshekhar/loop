@@ -6,7 +6,7 @@ import {
   ThreadId,
   TurnId,
 } from "@loop/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import type { Thread, ThreadShell } from "../types";
 import {

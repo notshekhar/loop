@@ -133,7 +133,8 @@ Usage:
   ${PRODUCT_NAME} whoami              Show active provider + auth status
   ${PRODUCT_NAME} cost audit          Verify the cost ledger reconciles (self-audit)
   ${PRODUCT_NAME} rpc [--socket|stop] Start JSON-RPC server (stop: end the socket daemon)
-  ${PRODUCT_NAME} serve [--host|--port|--no-terminal] Web UI + WebSocket RPC (opt-in via /settings; token-locked)
+  ${PRODUCT_NAME} acp [--login]       Run as an ACP agent on stdio, for fx, Zed and other ACP clients
+  ${PRODUCT_NAME} serve [--host|--port|--no-terminal] host this machine for remote TUIs (opt-in via /settings; token-locked)
   ${PRODUCT_NAME} gateways [status|stop] Run remote chat gateway daemons (set up in /gateways)
   ${PRODUCT_NAME} mcp <cmd>           Manage MCP servers (add, list, remove, login…)
   ${PRODUCT_NAME} man                 Open the manual (--install writes it to the manpath)
@@ -354,7 +355,7 @@ export function cmdServe(args: Args): void {
     };
     process.on("SIGINT", leave);
     process.on("SIGTERM", leave);
-    console.log(`${PRODUCT_NAME} serve — web UI + WebSocket RPC\n`);
+    console.log(`${PRODUCT_NAME} serve — host this machine for remote TUIs\n`);
     console.log(`  local     ${url}`);
     if (networkUrls.length) {
         for (const u of networkUrls) console.log(`  network   ${u}`);

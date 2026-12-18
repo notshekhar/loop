@@ -4,7 +4,7 @@ import {
   ProviderInstanceId,
 } from "@loop/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@loop/contracts/settings";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { mergeEnvironmentSettings, resolveEnvironmentIdentificationMode } from "./useSettings";
 

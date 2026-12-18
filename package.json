@@ -54,14 +54,15 @@
     },
     "scripts": {
         "dev": "bun packages/cli/src/cli.ts",
-        "build": "bun run gen:catalog && bun run gen:docs && bun run --filter @notshekhar/loop-sandbox build && bun run --filter @loop/web build && bun run --filter @notshekhar/loop-core build && bun run --filter @notshekhar/loop-tui build && bun run --filter @notshekhar/loop build",
+        "build": "bun run gen:catalog && bun run gen:docs && bun run --filter @notshekhar/loop-sandbox build && bun run --filter @notshekhar/loop-core build && bun run --filter @notshekhar/loop-tui build && bun run --filter @notshekhar/loop build",
         "gen:catalog": "bun packages/core/src/catalog/scripts/generate.ts",
         "gen:docs": "bun packages/core/src/docs/scripts/generate.ts",
         "site:docs": "bun scripts/build-docs.ts",
         "bump": "bun scripts/bump-version.ts",
         "link": "bun run --filter @notshekhar/loop build && cd packages/cli && bun link",
-        "format": "prettier --write .",
-        "format:check": "prettier --check .",
+        "format": "bun fmt",
+        "lint": "bun lint packages scripts",
+        "format:check": "bun fmt --check",
         "//typecheck": "Every bundler here transpiles without checking, so a type error reaches a release unless this runs. Uses bun check, so no TypeScript compiler is needed.",
         "typecheck": "bun scripts/typecheck.ts",
         "//test": "Scoped: a bare `bun test` also collects apps/web, whose suite is vitest-only and hangs the process under bun. The web app has its own `test` script.",
@@ -70,12 +71,11 @@
         "test:screens": "bun packages/cli/test/e2e/run.ts"
     },
     "devDependencies": {
-        "@types/bun": "latest",
-        "@types/node": "^26.1.1",
-        "prettier": "^3.9.5"
+        "bun-types": "1.5.0",
+        "@types/node": "^26.1.1"
     },
     "engines": {
-        "bun": ">=1.4.5"
+        "bun": ">=1.5.0"
     },
-    "packageManager": "bun@1.4.5"
+    "packageManager": "bun@1.5.0"
 }

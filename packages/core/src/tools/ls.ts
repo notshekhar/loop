@@ -38,6 +38,7 @@ export function createLsTool(ctx: LsToolContext) {
                 what: `Listing \`${path || "."}\``,
                 dir: true,
                 signal,
+                toolCallId: options?.toolCallId,
             });
             const effectiveLimit = limit ?? DEFAULT_LIMIT;
 

@@ -1,5 +1,5 @@
 import type { ComponentType, Dispatch, ReactElement, SetStateAction } from "react";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentId } from "@loop/contracts";
 
 const testState = vi.hoisted(() => ({

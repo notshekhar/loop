@@ -1,5 +1,5 @@
 import type { ServerConfigStreamEvent } from "@loop/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   createKeybindingsUpdateToastController,

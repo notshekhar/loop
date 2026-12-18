@@ -1,6 +1,6 @@
 import { type EnvironmentId, ThreadId } from "@loop/contracts";
 import { scopeThreadRef } from "@loop/runtime/environment";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { holdPreviewAutomation, readPreviewAutomationHold } from "./previewAutomationHolds";
 

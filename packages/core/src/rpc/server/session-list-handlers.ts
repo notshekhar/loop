@@ -37,7 +37,8 @@ async function createSession(host: ListHost, params: Record<string, unknown>, tr
     const cwd = cwdParam(params);
     const provider = (params.provider as ProviderId) ?? getActiveProvider() ?? "xai";
     const model = String(params.model ?? "");
-    const session = await host.contexts.manager.create({ cwd, provider, model });
+    const id = typeof params.sessionId === "string" ? params.sessionId : undefined;
+    const session = await host.contexts.manager.create({ cwd, provider, model, ...(id ? { id } : {}) });
     host.contexts.add(session.id, createActiveSession(session, { modelId: model, subscribers: [transport] }));
     host.announce({ sessionId: session.id, change: "created" });
     return { sessionId: session.id };

@@ -3,7 +3,7 @@
  * stop calls an older loop cannot serve, and it must never disable the app
  * because it could not ask.
  */
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { resetCapabilityProbe, supportsMethod } from "./capabilities.ts";
 

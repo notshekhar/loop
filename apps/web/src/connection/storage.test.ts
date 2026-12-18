@@ -3,7 +3,7 @@ import { ConnectionCatalogDocument } from "@loop/runtime/platform";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { afterEach, vi } from "vite-plus/test";
+import { afterEach, vi } from "vitest";
 
 import { makeCatalogBackend, makeCatalogStore } from "./storage";
 

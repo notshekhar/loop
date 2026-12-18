@@ -32,6 +32,13 @@ export { namespacedToolName, serverPrefix } from "./client";
 export { hasStoredTokens, clearMcpAuth, isOAuthServer } from "./oauth";
 export { McpManager, getMcpManager, type ServerState, type ServerSnapshot, type ServerStatus } from "./manager";
 export {
+    closeAllSessionMcpServers,
+    closeSessionMcpServers,
+    sessionMcpServers,
+    sessionMcpTools,
+    setSessionMcpServers,
+} from "./session-servers";
+export {
     interceptNotifications,
     isNotificationMessage,
     type McpNotification,

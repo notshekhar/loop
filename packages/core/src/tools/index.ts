@@ -80,6 +80,7 @@ export {
     type McpToolsToolContext,
 } from "./mcp-tools";
 export { clearReadRegistry } from "./utils/read-registry";
+export { modelFacingResult } from "./utils/edit-diff";
 // Output caps the tools share, for an embedding app's own tools to match them.
 export { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead, type TruncationResult } from "./utils/truncate";
 // Background shells (bash run_in_background): the registry is the surfaces'
@@ -188,7 +189,7 @@ export {
 // skill tool: conditionally attached in runTurn whenever the turn has visible
 // skills (rides the `skills` setting + trust gate — no setting of its own).
 // Parent turn only; subagents keep the read-tool fallback.
-export { createSkillTool, SKILL_TOOL_NAME, stripSkillFrontmatter, type SkillToolContext } from "./skill";
+export { createSkillTool, SKILL_TOOL_NAME, skillMessage, stripSkillFrontmatter, type SkillToolContext } from "./skill";
 // plan tool: conditionally attached in runTurn for agents whose tool list
 // names it (the plan builtin does). A substantial delivery stops the turn.
 export {
@@ -236,6 +237,7 @@ export {
     type AskAnswer,
     type AskOption,
     type AskQuestion,
+    type AskOptions,
     type AskUserBridge,
 } from "./ask-bridge";
 // ui tool: conditionally attached in runTurn, gated on the `ui` setting

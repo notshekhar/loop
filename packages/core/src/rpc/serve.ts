@@ -1,14 +1,13 @@
 /**
- * `loop serve` — the RPC server over WebSocket, plus an embedded browser UI.
+ * `loop serve` and `/rc` — the RPC server over WebSocket, for other loop TUIs
+ * that add this machine as a remote host. It hosts no web UI.
  *
  * Each WS connection wraps into one `Transport` fed to the shared RpcServer:
  * frames are the existing JSONL messages, one JSON message per text frame, so
- * every RPC client (TUI-attach later, the web UI now) speaks the same
- * protocol as the unix-socket daemon.
+ * every RPC client speaks the same protocol as the unix-socket daemon.
  *
  * Security model (see settings.serve): possession of the token is full
- * control of this machine. Token required on the WS upgrade AND the page
- * load. The CLI binds 0.0.0.0 by default (LAN reach is the point); beyond
+ * control of this machine. Token required on the WS upgrade. The CLI binds 0.0.0.0 by default (LAN reach is the point); beyond
  * the LAN bring your own network (Tailscale / SSH -L / cloudflared), which
  * also provides TLS.
  */
@@ -16,24 +15,9 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import type { Session } from "../sessions";
 import { RpcServer, type LiveSessionProvider } from "./server";
-import { loadWebApp, serveWebApp, webAppMissing } from "./serve-web-app";
 import { createServeWorkspace, WORKSPACE_EVENT, WORKSPACE_PREFIX } from "./serve-workspace";
 import { getStoredServeToken, storeServeToken } from "./serve-token-store";
 import { bearerToken, createPairing, type PairingCode } from "./serve-pairing";
-
-/** The cookie a token page load leaves, so the app's own asset and socket
- * requests are authorised without the token in every URL. */
-const TOKEN_COOKIE = "loop_serve";
-
-function cookieToken(req: Request): string | null {
-    const header = req.headers.get("cookie");
-    if (!header) return null;
-    for (const part of header.split(";")) {
-        const [name, ...rest] = part.trim().split("=");
-        if (name === TOKEN_COOKIE) return decodeURIComponent(rest.join("="));
-    }
-    return null;
-}
 
 /**
  * JSON renders a Uint8Array as one key per byte; a file asset (an image the
@@ -167,7 +151,6 @@ export function startWebServer(
     opts: {
         host?: string;
         port?: number;
-        webAppDir?: string | null;
         /**
          * Offer the terminal to clients on other machines too. Off by default:
          * the token already means full control, but a shell is the one thing
@@ -185,9 +168,6 @@ export function startWebServer(
     } = {},
 ): ServeHandle {
     const hostname = opts.host ?? "127.0.0.1";
-    // Loaded once, on the first page request: unpacking the embedded UI is
-    // work a serve nobody opens should not pay at startup.
-    let webApp: ReturnType<typeof loadWebApp> | null = null;
     const port = opts.port ?? SERVE_DEFAULT_PORT;
     const token = getOrCreateServeToken();
     // Reachable over the network, so artifact.* is refused — see RpcServer.remote.
@@ -218,6 +198,9 @@ export function startWebServer(
         tokenMatches: (candidate) => tokenMatches(candidate, token),
     });
 
+    // Only `/ws` and pairing are served: the web UI is no longer bundled.
+    const noWebUi = () =>
+        new Response("loop serve hosts no web UI. Add this machine as a remote host from a loop TUI.", { status: 404 });
     const unauthorized = () =>
         new Response("Unauthorized: token required (start with `serve` and use the printed URL)", { status: 401 });
 
@@ -232,7 +215,7 @@ export function startWebServer(
             // A paired device's socket carries a one-use ticket instead of the
             // token; its other requests carry the token as a bearer.
             const fromTicket = url.pathname === "/ws" && pairing.redeemTicket(url.searchParams.get("wsTicket"));
-            if (!fromQuery && !fromTicket && !tokenMatches(cookieToken(req), token) && !tokenMatches(bearerToken(req), token)) {
+            if (!fromQuery && !fromTicket && !tokenMatches(bearerToken(req), token)) {
                 return unauthorized();
             }
             if (url.pathname === "/ws") {
@@ -241,17 +224,7 @@ export function startWebServer(
                 if (srv.upgrade(req, { data })) return undefined;
                 return new Response("WebSocket upgrade failed", { status: 400 });
             }
-            if (req.method !== "GET" && req.method !== "HEAD") return new Response("Not found", { status: 404 });
-            const app = await (webApp ??= loadWebApp(opts.webAppDir));
-            if (!app) return webAppMissing();
-            const res = await serveWebApp(app, url.pathname);
-            // A page opened with the token keeps it as a cookie: HttpOnly (page
-            // script never sees it), SameSite=Strict (no other site can ride
-            // it), scoped to this origin.
-            if (fromQuery && res.headers.get("content-type")?.startsWith("text/html")) {
-                res.headers.append("set-cookie", `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict`);
-            }
-            return res;
+            return noWebUi();
         },
         websocket: {
             open(ws) {

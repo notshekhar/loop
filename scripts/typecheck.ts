@@ -7,6 +7,7 @@
  * the compiler had been reporting to nobody.
  *
  *   bun run typecheck
+ *   bun scripts/typecheck.ts --skip=apps/desktop,apps/mobile   # CI: the CLI only
  *
  * Uses `bun check` (Bun's built-in checker, TypeScript 7 semantics, every core)
  * rather than tsc/tsgo: the whole repo checks in about a second instead of
@@ -35,6 +36,12 @@ const TARGETS: readonly Target[] = [
     { label: "apps/mobile", project: "apps/mobile" },
 ];
 
+/** Labels named by `--skip=a,b`: apps that are kept but no longer built or shipped. */
+function skippedLabels(argv: readonly string[]): ReadonlySet<string> {
+    const flag = argv.find((arg) => arg.startsWith("--skip="));
+    return new Set(flag ? flag.slice("--skip=".length).split(",") : []);
+}
+
 /** Check one target, returning its diagnostics when it fails. */
 function check(target: Target): string | undefined {
     const result = spawnSync(process.execPath, ["check", "--no-pretty", "-p", target.project], {
@@ -47,7 +54,9 @@ function check(target: Target): string | undefined {
 
 const failed: string[] = [];
 
-for (const target of TARGETS) {
+const skipped = skippedLabels(process.argv.slice(2));
+
+for (const target of TARGETS.filter((candidate) => !skipped.has(candidate.label))) {
     process.stdout.write(`${target.label} … `);
     const errors = check(target);
     if (errors === undefined) {

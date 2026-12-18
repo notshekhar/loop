@@ -10,7 +10,7 @@
  * "write/edit only render when they're done" report: the rows were being
  * produced correctly and the UI had no cycles left to draw them.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { applyLoopEvent, beginLiveTurn, clearLiveTurn, onLiveTurnChange } from "../handlers/liveTurn.ts";
 

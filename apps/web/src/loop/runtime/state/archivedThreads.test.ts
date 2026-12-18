@@ -1,7 +1,7 @@
 import { EnvironmentId, type OrchestrationShellSnapshot } from "@loop/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { expect, it } from "vite-plus/test";
+import { expect, it } from "vitest";
 
 import {
   createArchivedThreadSnapshotsAtomFamily,

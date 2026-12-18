@@ -19,7 +19,7 @@
     ],
     "types": [
       "node",
-      "bun"
+      "bun-types"
     ]
   },
   "include": [

@@ -1,5 +1,5 @@
 import { EnvironmentId, ThreadId } from "@loop/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   readThreadPreviewState: vi.fn(),

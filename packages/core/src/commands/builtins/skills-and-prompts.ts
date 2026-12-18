@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { CommandRegistry, SlashCommand } from "../registry";
 import { getAppDataDir, getAppProfile } from "../../app-profile";
 import { loadProjectSkills, type Skill } from "../../agent/skills";
+import { skillMessage } from "../../tools/skill";
 
 /** Skills as /skill:name commands (the app picks the prefix). A skill never
  * shadows a command already registered under the same name. */
@@ -23,18 +24,11 @@ function skillCommand(name: string, skill: Skill): SlashCommand {
         name,
         description: skill.description.slice(0, 100),
         handler: (ctx, args) => {
-            let content: string;
             try {
-                content = readFileSync(skill.filePath, "utf8");
-                content = content.replace(/^---[\s\S]*?---\s*\n/, "").trim();
+                ctx.emit("inject-skill", skillMessage(skill, args));
             } catch (e) {
                 ctx.emit("error", `failed reading skill ${skill.name}: ${(e as Error).message}`);
-                return;
             }
-            // the reference skill block format — must match parseSkillBlock regex exactly
-            const block = `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${content}\n</skill>`;
-            const text = args ? `${block}\n\n${args}` : block;
-            ctx.emit("inject-skill", text);
         },
     };
 }

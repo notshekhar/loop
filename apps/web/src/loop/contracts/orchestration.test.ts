@@ -1,4 +1,4 @@
-import { assert, it } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -61,8 +61,8 @@ it.effect("parses turn diff input when fromTurnCount <= toTurnCount", () =>
       fromTurnCount: 1,
       toTurnCount: 2,
     });
-    assert.strictEqual(parsed.fromTurnCount, 1);
-    assert.strictEqual(parsed.toTurnCount, 2);
+    expect(parsed.fromTurnCount).toBe(1);
+    expect(parsed.toTurnCount).toBe(2);
   }),
 );
 
@@ -74,7 +74,7 @@ it.effect("parses turn diff input with whitespace ignoring enabled", () =>
       toTurnCount: 2,
       ignoreWhitespace: true,
     });
-    assert.strictEqual(parsed.ignoreWhitespace, true);
+    expect(parsed.ignoreWhitespace).toBe(true);
   }),
 );
 
@@ -85,7 +85,7 @@ it.effect("parses full thread diff input with whitespace ignoring enabled", () =
       toTurnCount: 2,
       ignoreWhitespace: true,
     });
-    assert.strictEqual(parsed.ignoreWhitespace, true);
+    expect(parsed.ignoreWhitespace).toBe(true);
   }),
 );
 
@@ -98,7 +98,7 @@ it.effect("rejects turn diff input when fromTurnCount > toTurnCount", () =>
         toTurnCount: 2,
       }),
     );
-    assert.strictEqual(result._tag, "Failure");
+    expect(result._tag).toBe("Failure");
   }),
 );
 
@@ -112,7 +112,7 @@ it.effect("rejects thread turn diff when fromTurnCount > toTurnCount", () =>
         diff: "patch",
       }),
     );
-    assert.strictEqual(result._tag, "Failure");
+    expect(result._tag).toBe("Failure");
   }),
 );
 
@@ -130,12 +130,12 @@ it.effect("trims branded ids and command string fields at decode boundaries", ()
       },
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.commandId, "cmd-1");
-    assert.strictEqual(parsed.projectId, "project-1");
-    assert.strictEqual(parsed.title, "Project Title");
-    assert.strictEqual(parsed.workspaceRoot, "/tmp/workspace");
-    assert.strictEqual(parsed.createWorkspaceRootIfMissing, undefined);
-    assert.deepStrictEqual(parsed.defaultModelSelection, {
+    expect(parsed.commandId).toBe("cmd-1");
+    expect(parsed.projectId).toBe("project-1");
+    expect(parsed.title).toBe("Project Title");
+    expect(parsed.workspaceRoot).toBe("/tmp/workspace");
+    expect(parsed.createWorkspaceRootIfMissing).toBe(undefined);
+    expect(parsed.defaultModelSelection).toStrictEqual({
       instanceId: ProviderInstanceId.make("codex"),
       model: "gpt-5.2",
     });
@@ -154,7 +154,7 @@ it.effect("decodes project.create with createWorkspaceRootIfMissing enabled", ()
       createdAt: "2026-01-01T00:00:00.000Z",
     });
 
-    assert.strictEqual(parsed.createWorkspaceRootIfMissing, true);
+    expect(parsed.createWorkspaceRootIfMissing).toBe(true);
   }),
 );
 
@@ -172,7 +172,7 @@ it.effect("decodes historical project.created payloads with a default provider",
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.defaultModelSelection?.instanceId, "codex");
+    expect(parsed.defaultModelSelection?.instanceId).toBe("codex");
   }),
 );
 
@@ -186,7 +186,7 @@ it.effect("decodes project.meta-updated payloads with explicit default provider"
       },
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.defaultModelSelection?.instanceId, "claudeAgent");
+    expect(parsed.defaultModelSelection?.instanceId).toBe("claudeAgent");
   }),
 );
 
@@ -202,7 +202,7 @@ it.effect("rejects command fields that become empty after trim", () =>
         createdAt: "2026-01-01T00:00:00.000Z",
       }),
     );
-    assert.strictEqual(result._tag, "Failure");
+    expect(result._tag).toBe("Failure");
   }),
 );
 
@@ -220,9 +220,9 @@ it.effect("decodes thread.turn.start defaults for provider and runtime mode", ()
       },
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.modelSelection, undefined);
-    assert.strictEqual(parsed.runtimeMode, DEFAULT_RUNTIME_MODE);
-    assert.strictEqual(parsed.interactionMode, DEFAULT_PROVIDER_INTERACTION_MODE);
+    expect(parsed.modelSelection).toBe(undefined);
+    expect(parsed.runtimeMode).toBe(DEFAULT_RUNTIME_MODE);
+    expect(parsed.interactionMode).toBe(DEFAULT_PROVIDER_INTERACTION_MODE);
   }),
 );
 
@@ -245,9 +245,9 @@ it.effect("preserves explicit provider and runtime mode in thread.turn.start", (
       runtimeMode: "full-access",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.modelSelection?.instanceId, "codex");
-    assert.strictEqual(parsed.runtimeMode, "full-access");
-    assert.strictEqual(parsed.interactionMode, DEFAULT_PROVIDER_INTERACTION_MODE);
+    expect(parsed.modelSelection?.instanceId).toBe("codex");
+    expect(parsed.runtimeMode).toBe("full-access");
+    expect(parsed.interactionMode).toBe(DEFAULT_PROVIDER_INTERACTION_MODE);
   }),
 );
 
@@ -287,10 +287,10 @@ it.effect("accepts bootstrap metadata in thread.turn.start", () =>
       },
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.bootstrap?.createThread?.projectId, "project-1");
-    assert.strictEqual(parsed.bootstrap?.prepareWorktree?.baseBranch, "main");
-    assert.strictEqual(parsed.bootstrap?.prepareWorktree?.startFromOrigin, true);
-    assert.strictEqual(parsed.bootstrap?.runSetupScript, true);
+    expect(parsed.bootstrap?.createThread?.projectId).toBe("project-1");
+    expect(parsed.bootstrap?.prepareWorktree?.baseBranch).toBe("main");
+    expect(parsed.bootstrap?.prepareWorktree?.startFromOrigin).toBe(true);
+    expect(parsed.bootstrap?.runSetupScript).toBe(true);
   }),
 );
 
@@ -311,8 +311,8 @@ it.effect("decodes thread.created runtime mode for historical events", () =>
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
 
-    assert.strictEqual(parsed.runtimeMode, DEFAULT_RUNTIME_MODE);
-    assert.strictEqual(parsed.modelSelection.instanceId, "codex");
+    expect(parsed.runtimeMode).toBe(DEFAULT_RUNTIME_MODE);
+    expect(parsed.modelSelection.instanceId).toBe("codex");
   }),
 );
 
@@ -332,9 +332,9 @@ it.effect("decodes thread.meta-updated payloads with explicit provider", () =>
       },
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.previousTitle, "Previous title");
-    assert.strictEqual(parsed.titleRegeneration?.requestId, "cmd-title-regenerate");
-    assert.strictEqual(parsed.modelSelection?.instanceId, "claudeAgent");
+    expect(parsed.previousTitle).toBe("Previous title");
+    expect(parsed.titleRegeneration?.requestId).toBe("cmd-title-regenerate");
+    expect(parsed.modelSelection?.instanceId).toBe("claudeAgent");
   }),
 );
 
@@ -351,8 +351,8 @@ it.effect("decodes thread archive and unarchive commands", () =>
       threadId: "thread-1",
     });
 
-    assert.strictEqual(archive.type, "thread.archive");
-    assert.strictEqual(unarchive.type, "thread.unarchive");
+    expect(archive.type).toBe("thread.archive");
+    expect(unarchive.type).toBe("thread.unarchive");
   }),
 );
 
@@ -370,8 +370,8 @@ it.effect("decodes thread settle and unsettle commands", () =>
       reason: "user",
     });
 
-    assert.strictEqual(settle.type, "thread.settle");
-    assert.strictEqual(unsettle.type, "thread.unsettle");
+    expect(settle.type).toBe("thread.settle");
+    expect(unsettle.type).toBe("thread.unsettle");
 
     // "activity" is server-owned: it exists on the event, never on the
     // command, so a client cannot forge the neutral reset.
@@ -381,7 +381,7 @@ it.effect("decodes thread settle and unsettle commands", () =>
       threadId: "thread-1",
       reason: "activity",
     }).pipe(Effect.flip);
-    assert.ok(forged);
+    expect(forged).toBeTruthy();
   }),
 );
 
@@ -418,10 +418,10 @@ it.effect("defaults settled fields when decoding historical thread data", () =>
       hasActionableProposedPlan: false,
     });
 
-    assert.strictEqual(thread.settledOverride, null);
-    assert.strictEqual(thread.settledAt, null);
-    assert.strictEqual(shell.settledOverride, null);
-    assert.strictEqual(shell.settledAt, null);
+    expect(thread.settledOverride).toBe(null);
+    expect(thread.settledAt).toBe(null);
+    expect(shell.settledOverride).toBe(null);
+    expect(shell.settledAt).toBe(null);
   }),
 );
 
@@ -462,10 +462,10 @@ it.effect("decodes thread archived and unarchived events", () =>
     });
 
     if (archived.type !== "thread.archived") {
-      assert.fail(`Expected thread.archived event, received ${archived.type}.`);
+      expect.unreachable(`Expected thread.archived event, received ${archived.type}.`);
     }
-    assert.strictEqual(archived.payload.archivedAt, "2026-01-01T00:00:00.000Z");
-    assert.strictEqual(unarchived.type, "thread.unarchived");
+    expect(archived.payload.archivedAt).toBe("2026-01-01T00:00:00.000Z");
+    expect(unarchived.type).toBe("thread.unarchived");
   }),
 );
 
@@ -506,8 +506,8 @@ it.effect("decodes thread settled and unsettled events", () =>
       },
     });
 
-    assert.strictEqual(settled.type, "thread.settled");
-    assert.strictEqual(unsettled.type, "thread.unsettled");
+    expect(settled.type).toBe("thread.settled");
+    expect(unsettled.type).toBe("thread.unsettled");
   }),
 );
 
@@ -533,9 +533,9 @@ it.effect("accepts provider-scoped model options in thread.turn.start", () =>
       },
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.modelSelection?.instanceId, "codex");
-    assert.strictEqual(getOptionValue(parsed.modelSelection?.options, "reasoningEffort"), "high");
-    assert.strictEqual(getOptionValue(parsed.modelSelection?.options, "fastMode"), true);
+    expect(parsed.modelSelection?.instanceId).toBe("codex");
+    expect(getOptionValue(parsed.modelSelection?.options, "reasoningEffort")).toBe("high");
+    expect(getOptionValue(parsed.modelSelection?.options, "fastMode")).toBe(true);
   }),
 );
 
@@ -563,8 +563,8 @@ it.effect("normalizes legacy object-shaped modelSelection.options on decode", ()
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
 
-    assert.strictEqual(parsed.modelSelection.instanceId, ProviderInstanceId.make("claudeAgent"));
-    assert.deepStrictEqual(parsed.modelSelection.options, [
+    expect(parsed.modelSelection.instanceId).toBe(ProviderInstanceId.make("claudeAgent"));
+    expect(parsed.modelSelection.options).toStrictEqual([
       { id: "effort", value: "max" },
       { id: "fastMode", value: true },
     ]);
@@ -587,7 +587,7 @@ it.effect("normalizes legacy object-shaped defaultModelSelection.options on deco
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
 
-    assert.deepStrictEqual(parsed.defaultModelSelection?.options, [
+    expect(parsed.defaultModelSelection?.options).toStrictEqual([
       { id: "reasoningEffort", value: "low" },
     ]);
   }),
@@ -613,7 +613,7 @@ it.effect(
       });
 
       const encoded = yield* encodeThreadCreatedPayload(decoded);
-      assert.deepStrictEqual(encoded.modelSelection.options, [{ id: "fastMode", value: true }]);
+      expect(encoded.modelSelection.options).toStrictEqual([{ id: "fastMode", value: true }]);
     }),
 );
 
@@ -632,7 +632,7 @@ it.effect("accepts a title seed in thread.turn.start", () =>
       titleSeed: "Investigate reconnect failures",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.titleSeed, "Investigate reconnect failures");
+    expect(parsed.titleSeed).toBe("Investigate reconnect failures");
   }),
 );
 
@@ -644,9 +644,9 @@ it.effect("accepts a title regeneration intent in thread.meta.update", () =>
       threadId: "thread-1",
       regenerateTitle: true,
     });
-    assert.strictEqual(parsed.type, "thread.meta.update");
+    expect(parsed.type).toBe("thread.meta.update");
     if (parsed.type === "thread.meta.update") {
-      assert.strictEqual(parsed.regenerateTitle, true);
+      expect(parsed.regenerateTitle).toBe(true);
     }
   }),
 );
@@ -660,10 +660,10 @@ it.effect("accepts an internal title regeneration completion", () =>
       requestId: "cmd-title-regenerate",
       title: "Updated title",
     });
-    assert.strictEqual(parsed.type, "thread.title.regeneration.complete");
+    expect(parsed.type).toBe("thread.title.regeneration.complete");
     if (parsed.type === "thread.title.regeneration.complete") {
-      assert.strictEqual(parsed.requestId, "cmd-title-regenerate");
-      assert.strictEqual(parsed.title, "Updated title");
+      expect(parsed.requestId).toBe("cmd-title-regenerate");
+      expect(parsed.title).toBe("Updated title");
     }
   }),
 );
@@ -679,7 +679,7 @@ it.effect("rejects an explicit title combined with title regeneration", () =>
         regenerateTitle: true,
       }),
     );
-    assert.strictEqual(result._tag, "Failure");
+    expect(result._tag).toBe("Failure");
   }),
 );
 
@@ -701,7 +701,7 @@ it.effect("accepts a source proposed plan reference in thread.turn.start", () =>
       },
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.deepStrictEqual(parsed.sourceProposedPlan, {
+    expect(parsed.sourceProposedPlan).toStrictEqual({
       threadId: "thread-1",
       planId: "plan-1",
     });
@@ -717,10 +717,10 @@ it.effect(
         messageId: "msg-1",
         createdAt: "2026-01-01T00:00:00.000Z",
       });
-      assert.strictEqual(parsed.modelSelection, undefined);
-      assert.strictEqual(parsed.runtimeMode, DEFAULT_RUNTIME_MODE);
-      assert.strictEqual(parsed.interactionMode, DEFAULT_PROVIDER_INTERACTION_MODE);
-      assert.strictEqual(parsed.sourceProposedPlan, undefined);
+      expect(parsed.modelSelection).toBe(undefined);
+      expect(parsed.runtimeMode).toBe(DEFAULT_RUNTIME_MODE);
+      expect(parsed.interactionMode).toBe(DEFAULT_PROVIDER_INTERACTION_MODE);
+      expect(parsed.sourceProposedPlan).toBe(undefined);
     }),
 );
 
@@ -735,7 +735,7 @@ it.effect("decodes thread.turn-start-requested source proposed plan metadata whe
       },
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.deepStrictEqual(parsed.sourceProposedPlan, {
+    expect(parsed.sourceProposedPlan).toStrictEqual({
       threadId: "thread-1",
       planId: "plan-1",
     });
@@ -750,7 +750,7 @@ it.effect("decodes thread.turn-start-requested title seed when present", () =>
       titleSeed: "Investigate reconnect failures",
       createdAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.titleSeed, "Investigate reconnect failures");
+    expect(parsed.titleSeed).toBe("Investigate reconnect failures");
   }),
 );
 
@@ -768,7 +768,7 @@ it.effect("decodes latest turn source proposed plan metadata when present", () =
         planId: "plan-1",
       },
     });
-    assert.deepStrictEqual(parsed.sourceProposedPlan, {
+    expect(parsed.sourceProposedPlan).toStrictEqual({
       threadId: "thread-1",
       planId: "plan-1",
     });
@@ -787,7 +787,7 @@ it.effect("decodes orchestration session runtime mode defaults", () =>
       lastError: null,
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.runtimeMode, DEFAULT_RUNTIME_MODE);
+    expect(parsed.runtimeMode).toBe(DEFAULT_RUNTIME_MODE);
   }),
 );
 
@@ -800,8 +800,8 @@ it.effect("defaults proposed plan implementation metadata for historical rows", 
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.implementedAt, null);
-    assert.strictEqual(parsed.implementationThreadId, null);
+    expect(parsed.implementedAt).toBe(null);
+    expect(parsed.implementationThreadId).toBe(null);
   }),
 );
 
@@ -816,8 +816,8 @@ it.effect("preserves proposed plan implementation metadata when present", () =>
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-02T00:00:00.000Z",
     });
-    assert.strictEqual(parsed.implementedAt, "2026-01-02T00:00:00.000Z");
-    assert.strictEqual(parsed.implementationThreadId, "thread-2");
+    expect(parsed.implementedAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(parsed.implementationThreadId).toBe("thread-2");
   }),
 );
 
@@ -845,9 +845,9 @@ it.effect("ModelSelection migrates legacy `provider` field to `instanceId`", () 
       model: "gpt-5-codex",
       options: [{ id: "reasoningEffort", value: "high" }],
     });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex"));
-    assert.strictEqual(parsed.model, "gpt-5-codex");
-    assert.deepStrictEqual(parsed.options, [{ id: "reasoningEffort", value: "high" }]);
+    expect(parsed.instanceId).toBe(ProviderInstanceId.make("codex"));
+    expect(parsed.model).toBe("gpt-5-codex");
+    expect(parsed.options).toStrictEqual([{ id: "reasoningEffort", value: "high" }]);
   }),
 );
 
@@ -857,7 +857,7 @@ it.effect("ModelSelection accepts an explicit instanceId routing key", () =>
       instanceId: "codex_personal",
       model: "gpt-5-codex",
     });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex_personal"));
+    expect(parsed.instanceId).toBe(ProviderInstanceId.make("codex_personal"));
   }),
 );
 
@@ -868,7 +868,7 @@ it.effect("ModelSelection prefers explicit instanceId over legacy provider", () 
       instanceId: "codex_personal",
       model: "gpt-5-codex",
     });
-    assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("codex_personal"));
+    expect(parsed.instanceId).toBe(ProviderInstanceId.make("codex_personal"));
   }),
 );
 
@@ -881,8 +881,8 @@ it.effect(
         model: "llama3:70b",
         options: [{ id: "temperature", value: "0.4" }],
       });
-      assert.strictEqual(parsed.instanceId, ProviderInstanceId.make("ollama"));
-      assert.strictEqual(parsed.model, "llama3:70b");
+      expect(parsed.instanceId).toBe(ProviderInstanceId.make("ollama"));
+      expect(parsed.model).toBe("llama3:70b");
     }),
 );
 
@@ -894,7 +894,7 @@ it.effect("ModelSelection encodes to the canonical instanceId wire form", () =>
       options: [{ id: "temperature", value: "0.4" }],
     });
     const encoded = yield* encodeModelSelection(decoded);
-    assert.deepStrictEqual(encoded, {
+    expect(encoded).toStrictEqual({
       instanceId: "ollama",
       model: "llama3:70b",
       options: [{ id: "temperature", value: "0.4" }],
@@ -910,6 +910,6 @@ it.effect("ModelSelection rejects malformed instance ids", () =>
         model: "x",
       }),
     );
-    assert.strictEqual(result._tag, "Failure");
+    expect(result._tag).toBe("Failure");
   }),
 );

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { ProjectId, ProviderInstanceId, ThreadId } from "@loop/contracts";
 import type { OrchestrationShellSnapshot, OrchestrationShellStreamEvent } from "@loop/contracts";

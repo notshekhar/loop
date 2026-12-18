@@ -1,5 +1,5 @@
 import type { VcsStatusResult } from "@loop/contracts";
-import { assert, describe, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import {
   buildGitActionProgressStages,
   buildMenuItems,
@@ -47,7 +47,7 @@ describe("when: ref is clean and has an open PR", () => {
       }),
       false,
     );
-    assert.deepInclude(quick, { kind: "open_pr", label: "View PR", disabled: false });
+    expect(quick).toMatchObject({ kind: "open_pr", label: "View PR", disabled: false });
   });
 
   it("buildMenuItems disables commit/push and enables open PR", () => {
@@ -64,7 +64,7 @@ describe("when: ref is clean and has an open PR", () => {
       }),
       false,
     );
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -95,7 +95,7 @@ describe("when: ref is clean and has an open PR", () => {
 describe("when: actions are busy", () => {
   it("resolveQuickAction returns running disabled state", () => {
     const quick = resolveQuickAction(status(), true);
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "show_hint",
       label: "Commit",
       disabled: true,
@@ -105,7 +105,7 @@ describe("when: actions are busy", () => {
 
   it("buildMenuItems disables all actions", () => {
     const items = buildMenuItems(status(), true);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -137,7 +137,7 @@ describe("when: actions are busy", () => {
 describe("when: git status is unavailable", () => {
   it("resolveQuickAction returns unavailable disabled state", () => {
     const quick = resolveQuickAction(null, false);
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "show_hint",
       label: "Commit",
       disabled: true,
@@ -147,7 +147,7 @@ describe("when: git status is unavailable", () => {
 
   it("buildMenuItems returns no menu items", () => {
     const items = buildMenuItems(null, false);
-    assert.deepEqual(items, []);
+    expect(items).toEqual([]);
   });
 });
 
@@ -167,7 +167,7 @@ describe("when: ref is clean, ahead, and has an open PR", () => {
       }),
       false,
     );
-    assert.deepInclude(quick, { kind: "run_action", action: "push", label: "Push" });
+    expect(quick).toMatchObject({ kind: "run_action", action: "push", label: "Push" });
   });
 
   it("buildMenuItems enables push and keeps open PR available", () => {
@@ -185,7 +185,7 @@ describe("when: ref is clean, ahead, and has an open PR", () => {
       }),
       false,
     );
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -216,7 +216,7 @@ describe("when: ref is clean, ahead, and has an open PR", () => {
 describe("when: ref is clean, ahead, and has no open PR", () => {
   it("resolveQuickAction pushes and creates a PR", () => {
     const quick = resolveQuickAction(status({ aheadCount: 2, pr: null }), false);
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "create_pr",
       label: "Push & create PR",
@@ -225,7 +225,7 @@ describe("when: ref is clean, ahead, and has no open PR", () => {
 
   it("buildMenuItems enables push and create PR, with commit disabled", () => {
     const items = buildMenuItems(status({ aheadCount: 2, pr: null }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -268,12 +268,12 @@ describe("when: source control provider uses merge requests", () => {
     const quick = resolveQuickAction(gitlabStatus, false);
     const items = buildMenuItems(gitlabStatus, false);
 
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "create_pr",
       label: "Push & create MR",
     });
-    assert.deepInclude(items[2], {
+    expect(items[2]).toMatchObject({
       id: "pr",
       label: "Create MR",
     });
@@ -290,7 +290,7 @@ describe("when: ref is clean, up to date, and has no open PR", () => {
     });
 
     const quick = resolveQuickAction(syncedFeature, false);
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       label: "Create PR",
       disabled: false,
       kind: "run_action",
@@ -298,7 +298,7 @@ describe("when: ref is clean, up to date, and has no open PR", () => {
     });
 
     const items = buildMenuItems(syncedFeature, false);
-    assert.equal(items.find((item) => item.id === "pr")?.disabled, false);
+    expect(items.find((item) => item.id === "pr")?.disabled).toBe(false);
   });
 
   it("resolveQuickAction returns disabled no-action state", () => {
@@ -306,12 +306,12 @@ describe("when: ref is clean, up to date, and has no open PR", () => {
       status({ aheadCount: 0, behindCount: 0, hasWorkingTreeChanges: false, pr: null }),
       false,
     );
-    assert.deepInclude(quick, { kind: "show_hint", label: "Commit", disabled: true });
+    expect(quick).toMatchObject({ kind: "show_hint", label: "Commit", disabled: true });
   });
 
   it("buildMenuItems disables commit, push, and create PR", () => {
     const items = buildMenuItems(status({ aheadCount: 0, behindCount: 0, pr: null }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -343,12 +343,12 @@ describe("when: ref is clean, up to date, and has no open PR", () => {
 describe("when: ref is behind upstream", () => {
   it("resolveQuickAction returns pull", () => {
     const quick = resolveQuickAction(status({ behindCount: 2 }), false);
-    assert.deepInclude(quick, { kind: "run_pull", label: "Pull", disabled: false });
+    expect(quick).toMatchObject({ kind: "run_pull", label: "Pull", disabled: false });
   });
 
   it("buildMenuItems disables push and create PR", () => {
     const items = buildMenuItems(status({ behindCount: 1, pr: null }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -380,7 +380,7 @@ describe("when: ref is behind upstream", () => {
 describe("when: ref has diverged from upstream", () => {
   it("resolveQuickAction returns a disabled sync hint", () => {
     const quick = resolveQuickAction(status({ aheadCount: 2, behindCount: 1 }), false);
-    assert.deepEqual(quick, {
+    expect(quick).toEqual({
       label: "Sync ref",
       disabled: true,
       kind: "show_hint",
@@ -392,7 +392,7 @@ describe("when: ref has diverged from upstream", () => {
 describe("when: working tree has local changes", () => {
   it("resolveQuickAction returns commit, push, and create PR", () => {
     const quick = resolveQuickAction(status({ hasWorkingTreeChanges: true }), false);
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit_push_pr",
       label: "Commit, push & PR",
@@ -406,7 +406,7 @@ describe("when: working tree has local changes", () => {
       false,
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit",
       label: "Commit",
@@ -429,7 +429,7 @@ describe("when: working tree has local changes", () => {
       }),
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit_push",
       label: "Commit & push",
@@ -438,7 +438,7 @@ describe("when: working tree has local changes", () => {
 
   it("buildMenuItems enables commit and disables push and PR", () => {
     const items = buildMenuItems(status({ hasWorkingTreeChanges: true }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -480,7 +480,7 @@ describe("when: working tree has local changes", () => {
       }),
       false,
     );
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -516,7 +516,7 @@ describe("when: on default ref without open PR", () => {
       false,
       true,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit_push",
       label: "Commit & push",
@@ -530,7 +530,7 @@ describe("when: on default ref without open PR", () => {
       false,
       true,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit_push",
       label: "Push",
@@ -545,7 +545,7 @@ describe("when: working tree has local changes and ref is behind upstream", () =
       status({ hasWorkingTreeChanges: true, behindCount: 1 }),
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit_push_pr",
       label: "Commit, push & PR",
@@ -554,7 +554,7 @@ describe("when: working tree has local changes and ref is behind upstream", () =
 
   it("buildMenuItems enables commit and keeps push and PR disabled", () => {
     const items = buildMenuItems(status({ hasWorkingTreeChanges: true, behindCount: 2 }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -589,12 +589,12 @@ describe("when: HEAD is detached and there are no local changes", () => {
       status({ refName: null, hasWorkingTreeChanges: false, hasUpstream: false }),
       false,
     );
-    assert.deepInclude(quick, { kind: "show_hint", label: "Commit", disabled: true });
+    expect(quick).toMatchObject({ kind: "show_hint", label: "Commit", disabled: true });
   });
 
   it("buildMenuItems keeps commit, push, and PR disabled", () => {
     const items = buildMenuItems(status({ refName: null, hasWorkingTreeChanges: false }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -629,7 +629,7 @@ describe("when: ref has no upstream configured", () => {
       status({ hasUpstream: false, pr: null, aheadCount: 0 }),
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "show_hint",
       label: "Push",
       hint: "No local commits to push.",
@@ -653,7 +653,7 @@ describe("when: ref has no upstream configured", () => {
       }),
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "open_pr",
       label: "View PR",
       disabled: false,
@@ -676,7 +676,7 @@ describe("when: ref has no upstream configured", () => {
       }),
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "push",
       label: "Push",
@@ -686,7 +686,7 @@ describe("when: ref has no upstream configured", () => {
 
   it("buildMenuItems disables push and create PR when no commits are ahead", () => {
     const items = buildMenuItems(status({ hasUpstream: false, pr: null, aheadCount: 0 }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -723,7 +723,7 @@ describe("when: ref has no upstream configured", () => {
       }),
       false,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "create_pr",
       label: "Push & create PR",
@@ -742,7 +742,7 @@ describe("when: ref has no upstream configured", () => {
       false,
       false,
     );
-    assert.deepEqual(quick, {
+    expect(quick).toEqual({
       kind: "open_publish",
       label: "Publish repository",
       disabled: false,
@@ -751,7 +751,7 @@ describe("when: ref has no upstream configured", () => {
 
   it("buildMenuItems enables create PR when no upstream and commits are ahead", () => {
     const items = buildMenuItems(status({ hasUpstream: false, pr: null, aheadCount: 2 }), false);
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -785,7 +785,7 @@ describe("when: ref has no upstream configured", () => {
       false,
       false,
     );
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -808,7 +808,7 @@ describe("when: ref has no upstream configured", () => {
       false,
       true,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "show_hint",
       label: "Push",
       hint: "No local commits to push.",
@@ -827,7 +827,7 @@ describe("when: ref has no upstream configured", () => {
       false,
       true,
     );
-    assert.deepInclude(quick, {
+    expect(quick).toMatchObject({
       kind: "run_action",
       action: "commit_push",
       label: "Push",
@@ -845,7 +845,7 @@ describe("when: ref has no upstream configured", () => {
       }),
       false,
     );
-    assert.deepEqual(items, [
+    expect(items).toEqual([
       {
         id: "commit",
         label: "Commit",
@@ -876,13 +876,13 @@ describe("when: ref has no upstream configured", () => {
 
 describe("requiresDefaultBranchConfirmation", () => {
   it("requires confirmation for push actions on default ref", () => {
-    assert.isFalse(requiresDefaultBranchConfirmation("commit", true));
-    assert.isTrue(requiresDefaultBranchConfirmation("push", true));
-    assert.isTrue(requiresDefaultBranchConfirmation("create_pr", true));
-    assert.isTrue(requiresDefaultBranchConfirmation("commit_push", true));
-    assert.isTrue(requiresDefaultBranchConfirmation("commit_push_pr", true));
-    assert.isFalse(requiresDefaultBranchConfirmation("commit_push", false));
-    assert.isFalse(requiresDefaultBranchConfirmation("push", false));
+    expect(requiresDefaultBranchConfirmation("commit", true)).toBe(false);
+    expect(requiresDefaultBranchConfirmation("push", true)).toBe(true);
+    expect(requiresDefaultBranchConfirmation("create_pr", true)).toBe(true);
+    expect(requiresDefaultBranchConfirmation("commit_push", true)).toBe(true);
+    expect(requiresDefaultBranchConfirmation("commit_push_pr", true)).toBe(true);
+    expect(requiresDefaultBranchConfirmation("commit_push", false)).toBe(false);
+    expect(requiresDefaultBranchConfirmation("push", false)).toBe(false);
   });
 });
 
@@ -894,7 +894,7 @@ describe("resolveDefaultBranchActionDialogCopy", () => {
       includesCommit: false,
     });
 
-    assert.deepEqual(copy, {
+    expect(copy).toEqual({
       title: "Push to default ref?",
       description:
         'This action will push local commits on "main". You can continue on this ref or create a feature ref and run the same action there.',
@@ -909,7 +909,7 @@ describe("resolveDefaultBranchActionDialogCopy", () => {
       includesCommit: false,
     });
 
-    assert.deepEqual(copy, {
+    expect(copy).toEqual({
       title: "Push & create PR from default ref?",
       description:
         'This action will push local commits and create a pull request on "main". You can continue on this ref or create a feature ref and run the same action there.',
@@ -924,7 +924,7 @@ describe("resolveDefaultBranchActionDialogCopy", () => {
       includesCommit: true,
     });
 
-    assert.deepEqual(copy, {
+    expect(copy).toEqual({
       title: "Commit, push & create PR from default ref?",
       description:
         'This action will commit, push, and create a pull request on "main". You can continue on this ref or create a feature ref and run the same action there.',
@@ -941,7 +941,7 @@ describe("buildGitActionProgressStages", () => {
       hasWorkingTreeChanges: false,
       pushTarget: "origin/feature/test",
     });
-    assert.deepEqual(stages, ["Pushing to origin/feature/test..."]);
+    expect(stages).toEqual(["Pushing to origin/feature/test..."]);
   });
 
   it("shows push and PR progress for create-pr actions that still need a push", () => {
@@ -952,7 +952,7 @@ describe("buildGitActionProgressStages", () => {
       pushTarget: "origin/feature/test",
       shouldPushBeforePr: true,
     });
-    assert.deepEqual(stages, [
+    expect(stages).toEqual([
       "Pushing to origin/feature/test...",
       "Preparing PR...",
       "Generating PR content...",
@@ -967,7 +967,7 @@ describe("buildGitActionProgressStages", () => {
       hasWorkingTreeChanges: false,
       shouldPushBeforePr: false,
     });
-    assert.deepEqual(stages, [
+    expect(stages).toEqual([
       "Preparing PR...",
       "Generating PR content...",
       "Creating pull request...",
@@ -981,7 +981,7 @@ describe("buildGitActionProgressStages", () => {
       hasWorkingTreeChanges: true,
       pushTarget: "origin/feature/test",
     });
-    assert.deepEqual(stages, [
+    expect(stages).toEqual([
       "Generating commit message...",
       "Committing...",
       "Pushing to origin/feature/test...",
@@ -995,7 +995,7 @@ describe("buildGitActionProgressStages", () => {
       hasWorkingTreeChanges: true,
       pushTarget: "origin/feature/test",
     });
-    assert.deepEqual(stages, [
+    expect(stages).toEqual([
       "Committing...",
       "Pushing to origin/feature/test...",
       "Preparing PR...",
@@ -1026,7 +1026,7 @@ describe("resolveThreadBranchUpdate", () => {
       },
     });
 
-    assert.deepEqual(update, {
+    expect(update).toEqual({
       branch: "feature/fix-toast-copy",
     });
   });
@@ -1050,7 +1050,7 @@ describe("resolveThreadBranchUpdate", () => {
       },
     });
 
-    assert.equal(update, null);
+    expect(update).toBe(null);
   });
 });
 
@@ -1061,7 +1061,7 @@ describe("resolveLiveThreadBranchUpdate", () => {
       gitStatus: status({ refName: "effect-atom" }),
     });
 
-    assert.deepEqual(update, {
+    expect(update).toEqual({
       branch: "effect-atom",
     });
   });
@@ -1072,7 +1072,7 @@ describe("resolveLiveThreadBranchUpdate", () => {
       gitStatus: null,
     });
 
-    assert.equal(update, null);
+    expect(update).toBe(null);
   });
 
   it("returns null when the stored thread ref already matches git status", () => {
@@ -1081,7 +1081,7 @@ describe("resolveLiveThreadBranchUpdate", () => {
       gitStatus: status({ refName: "effect-atom" }),
     });
 
-    assert.equal(update, null);
+    expect(update).toBe(null);
   });
 
   it("returns null when git status is detached HEAD but the thread already has a ref", () => {
@@ -1090,7 +1090,7 @@ describe("resolveLiveThreadBranchUpdate", () => {
       gitStatus: status({ refName: null }),
     });
 
-    assert.equal(update, null);
+    expect(update).toBe(null);
   });
 
   it("does not regress a semantic thread ref back to a temporary worktree ref", () => {
@@ -1099,7 +1099,7 @@ describe("resolveLiveThreadBranchUpdate", () => {
       gitStatus: status({ refName: "loop/bda76797" }),
     });
 
-    assert.equal(update, null);
+    expect(update).toBe(null);
   });
 
   it("allows a temporary worktree ref to reconcile to a semantic branch", () => {
@@ -1108,31 +1108,28 @@ describe("resolveLiveThreadBranchUpdate", () => {
       gitStatus: status({ refName: "feature/diff-panel-toggle" }),
     });
 
-    assert.deepEqual(update, { branch: "feature/diff-panel-toggle" });
+    expect(update).toEqual({ branch: "feature/diff-panel-toggle" });
   });
 });
 
 describe("resolveThreadBranchMetadataPatch", () => {
   it("does not overwrite worktree metadata while reconciling a branch", () => {
-    assert.deepEqual(
-      resolveThreadBranchMetadataPatch("feature/current-ref", "feature/previous-ref"),
-      {
+    expect(resolveThreadBranchMetadataPatch("feature/current-ref", "feature/previous-ref")).toEqual({
         branch: "feature/current-ref",
         expectedBranch: "feature/previous-ref",
-      },
-    );
+      });
   });
 });
 
 describe("resolveAutoFeatureBranchName", () => {
   it("uses semantic preferred ref names when available", () => {
     const ref = resolveAutoFeatureBranchName(["main", "feature/other"], "fix toast copy");
-    assert.equal(ref, "feature/fix-toast-copy");
+    expect(ref).toBe("feature/fix-toast-copy");
   });
 
   it("normalizes preferred names that already include a ref namespace", () => {
     const ref = resolveAutoFeatureBranchName(["main"], "feature/refine-toolbar-actions");
-    assert.equal(ref, "feature/refine-toolbar-actions");
+    expect(ref).toBe("feature/refine-toolbar-actions");
   });
 
   it("increments suffix when the preferred ref name already exists", () => {
@@ -1140,16 +1137,16 @@ describe("resolveAutoFeatureBranchName", () => {
       ["main", "feature/fix-toast-copy", "feature/fix-toast-copy-2"],
       "fix toast copy",
     );
-    assert.equal(ref, "feature/fix-toast-copy-3");
+    expect(ref).toBe("feature/fix-toast-copy-3");
   });
 
   it("treats existing ref names as case-insensitive for collision checks", () => {
     const ref = resolveAutoFeatureBranchName(["Feature/Ticket-1"], "feature/ticket-1");
-    assert.equal(ref, "feature/ticket-1-2");
+    expect(ref).toBe("feature/ticket-1-2");
   });
 
   it("falls back to feature/update when no preferred name is provided", () => {
     const ref = resolveAutoFeatureBranchName(["main"]);
-    assert.equal(ref, "feature/update");
+    expect(ref).toBe("feature/update");
   });
 });

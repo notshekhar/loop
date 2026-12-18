@@ -68,7 +68,7 @@ describe("discoverOAuthEndpoints", () => {
 
     test("throws an actionable error when nothing is discoverable", async () => {
         const { fetch } = fakeFetch([]);
-        expect(discoverOAuthEndpoints("https://gw.example", fetch)).rejects.toThrow(/well-known/);
+        await expect(discoverOAuthEndpoints("https://gw.example", fetch)).rejects.toThrow(/well-known/);
     });
 });
 
@@ -104,7 +104,7 @@ describe("customOAuthRefresh", () => {
 
     test("fails with a re-login hint when the session has no refresh token", async () => {
         const { fetch } = fakeFetch([]);
-        expect(customOAuthRefresh({ ...baseCreds, refresh: "" }, fetch)).rejects.toThrow(/\/login/);
+        await expect(customOAuthRefresh({ ...baseCreds, refresh: "" }, fetch)).rejects.toThrow(/\/login/);
     });
 });
 
@@ -145,7 +145,7 @@ describe("resolveCustomCredential oauth kind", () => {
     });
 
     test("throws a sign-in hint when no session is stored", async () => {
-        expect(resolveCustomCredential(cfg)).rejects.toThrow(/not signed in/);
+        await expect(resolveCustomCredential(cfg)).rejects.toThrow(/not signed in/);
     });
 });
 
@@ -283,7 +283,7 @@ describe("customOAuthLogin", () => {
                     }),
             },
         ]);
-        expect(
+        await expect(
             customOAuthLogin(
                 { name: "gw", baseURL: "https://gw.example", auth: { kind: "oauth" } },
                 { onAuth: () => {}, onPrompt: () => new Promise<never>(() => {}) },

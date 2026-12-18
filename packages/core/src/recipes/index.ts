@@ -1,5 +1,5 @@
 /** Personal, editable workflows. Values are prompt text, never shell substitutions. */
-import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { getConfigDir } from "../brand";
@@ -59,12 +59,11 @@ export class RecipeStore {
             try {
                 writeFileSync(temporary, `${body.trim()}\n`, { flag: "wx", mode: 0o600 });
                 renameSync(temporary, path);
-            } finally {
-                try {
-                    unlinkSync(temporary);
-                } catch (error) {
-                    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-                }
+            } catch (error) {
+                // Only a failed write leaves the temporary behind (a rename moves
+                // it), and that failure is the one worth reporting.
+                rmSync(temporary, { force: true });
+                throw error;
             }
         }
         return this.read(name);

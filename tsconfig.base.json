@@ -11,7 +11,7 @@
         "resolveJsonModule": true,
         "noEmit": true,
         "allowImportingTsExtensions": false,
-        "types": ["bun", "node"],
+        "types": ["bun-types", "node"],
         "paths": {
             "@notshekhar/loop-core": ["./packages/core/src/index.ts"],
             "@notshekhar/loop-tui": ["./packages/tui/src/index.ts"],

@@ -8,7 +8,6 @@
 import { readFileSync, mkdirSync, existsSync, rmSync, copyFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { $ } from "bun";
-import { webAppPackPlugin } from "../core/build-web-app";
 
 const pkg = JSON.parse(readFileSync(join(import.meta.dir, "package.json"), "utf8")) as { version: string };
 // Embedded so the standalone binary can serve /changelog without a file on disk.
@@ -70,9 +69,6 @@ mkdirSync(stageDir, { recursive: true });
 
 console.log(`▶ building ${binPath} (v${pkg.version}) [target ${compileTarget}]`);
 
-// serve's UI (apps/web), embedded in the binary; read only when serve starts.
-const webApp = await webAppPackPlugin("compile", join(import.meta.dir, "dist", "web-app"));
-
 // Use the Bun.build API rather than shelling out to `bun build --compile`: the
 // embedded CHANGELOG is passed as an in-process `define`, not a command-line
 // argument. As a CLI arg it grows the command line past Windows' ~32 KB
@@ -98,7 +94,6 @@ const result = await Bun.build({
         __APP_CHANGELOG__: JSON.stringify(changelog),
         __CODE_MODE_WORKER__: JSON.stringify(`./${relative(buildRoot, codeModeWorker)}`),
     },
-    plugins: [webApp],
 });
 if (!result.success) {
     for (const log of result.logs) console.error(log);

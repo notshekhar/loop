@@ -7,7 +7,7 @@ import {
   ThreadId,
 } from "@loop/contracts";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   PreviewAutomationRecordingNotActiveError,

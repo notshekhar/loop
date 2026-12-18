@@ -1,5 +1,5 @@
 import type { PreviewAutomationOpenInput, PreviewSessionSnapshot } from "@loop/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   DEFAULT_PREVIEW_AUTOMATION_VIEWPORT,

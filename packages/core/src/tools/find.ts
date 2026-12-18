@@ -43,6 +43,7 @@ export function createFindTool(ctx: FindToolContext) {
                 what: `Listing files under \`${searchDir || "."}\``,
                 dir: true,
                 signal,
+                toolCallId: options?.toolCallId,
             });
             if (!existsSync(searchPath)) throw new Error(`Path not found: ${searchPath}`);
             const effectiveLimit = limit ?? DEFAULT_LIMIT;

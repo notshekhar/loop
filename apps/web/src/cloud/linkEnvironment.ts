@@ -135,6 +135,8 @@ function relayProtectedErrorMessage(error: RelayProtectedErrorType): string {
         case "not_authorized":
           return "Relay rejected the authenticated request.";
       }
+      // A reason this client doesn't know yet, from a newer relay.
+      return "Relay rejected the authenticated request.";
     case "RelayEnvironmentLinkProofExpiredError":
       return "Relay rejected an expired environment link proof.";
     case "RelayEnvironmentLinkProofInvalidError":

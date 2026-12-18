@@ -94,6 +94,7 @@ IMPORTANT: when the user asks to add or change a model, custom provider, datasou
                 cwd: ctx.cwd,
                 what: `Reading \`${path}\``,
                 signal,
+                toolCallId: options?.toolCallId,
             });
             await fsAccess(absolutePath, constants.R_OK);
             // Stat before reading: the mtime recorded for read-before-modify has

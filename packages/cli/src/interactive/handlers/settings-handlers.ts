@@ -246,8 +246,8 @@ export function createSettingsHandlers(state: AppState, deps: AppDeps): Settings
                     },
                     {
                         value: "serve",
-                        label: `serve (web UI): ${boolSetting("serve") ? "on" : "off"}`,
-                        description: `allow "${PRODUCT_NAME} serve" — token-locked web UI; anyone with the URL controls this machine`,
+                        label: `serve (remote host): ${boolSetting("serve") ? "on" : "off"}`,
+                        description: `allow "${PRODUCT_NAME} serve" — other loop TUIs can add this machine; anyone with the token controls it`,
                     },
                     {
                         value: "serveTerminal",

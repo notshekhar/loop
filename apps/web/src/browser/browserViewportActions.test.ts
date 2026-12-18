@@ -1,5 +1,5 @@
 import type { PreviewViewportSetting } from "@loop/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   BROWSER_VIEWPORT_COMMIT_TIMEOUT_MS,

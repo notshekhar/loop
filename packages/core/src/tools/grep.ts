@@ -63,6 +63,7 @@ export function createGrepTool(ctx: GrepToolContext) {
                 what: `Searching \`${searchDir || "."}\``,
                 dir: true,
                 signal,
+                toolCallId: options?.toolCallId,
             });
 
             const rgPath = await ensureTool("rg", true);

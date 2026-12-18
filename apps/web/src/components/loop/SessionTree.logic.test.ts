@@ -2,7 +2,7 @@
  * Filtering a session tree. The rules exist because real data is mostly tool
  * calls: an unfiltered list is complete and unusable.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { filterTreeRows, treeRowSearchText, treeSummary } from "./SessionTree.logic";
 import type { SessionTreeRow } from "../../loop/tree";

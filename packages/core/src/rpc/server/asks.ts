@@ -1,4 +1,4 @@
-import type { AskAnswer, AskQuestion } from "../../tools/ask-bridge";
+import type { AskAnswer, AskOptions, AskQuestion } from "../../tools/ask-bridge";
 import { currentSessionId } from "../../host/session-scope";
 import { broadcast } from "./event-stream";
 import type { SessionContexts } from "./session-contexts";
@@ -19,7 +19,7 @@ export class AskRelay {
      * hanging the turn on an answer that can never arrive. The tool then tells
      * the model to proceed without asking.
      */
-    ask(questions: AskQuestion[], opts?: { signal?: AbortSignal }): Promise<AskAnswer[]> {
+    ask(questions: AskQuestion[], opts?: AskOptions): Promise<AskAnswer[]> {
         const declined = (): AskAnswer[] => questions.map(() => ({ answers: [], declined: true }));
         const sessionId = currentSessionId();
         const ctx = sessionId ? this.contexts.get(sessionId) : undefined;
@@ -41,7 +41,8 @@ export class AskRelay {
             this.pending.set(askId, finish);
             // Rides the same event channel as the turn stream, so a client
             // already rendering the turn needs no second subscription.
-            broadcast(sessionId, ctx, { type: "ask", data: { askId, questions } });
+            const call = opts?.toolCallId ? { toolCallId: opts.toolCallId } : {};
+            broadcast(sessionId, ctx, { type: "ask", data: { askId, questions, ...call } });
         });
     }
 

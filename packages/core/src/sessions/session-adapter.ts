@@ -192,9 +192,9 @@ export function adaptSessionEntry(raw: unknown): Entry | null {
                 label: typeof obj.label === "string" ? obj.label : undefined,
                 ...tree,
             };
-        case "session-name":
         // the reference writes display names as session_info entries (distinct from
         // our session-info header, which the reference doesn't use).
+        case "session-name":
         case "session_info":
             return {
                 type: "session-name",

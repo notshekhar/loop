@@ -31,6 +31,7 @@ import {
 export interface BashGateContext {
     cwd: string;
     signal?: AbortSignal;
+    toolCallId?: string;
 }
 
 export async function gateBashCommand(command: string, ctx: BashGateContext): Promise<void> {
@@ -116,7 +117,7 @@ async function promptForCommand(
     if (!bridge) return; // no UI — callers gate on bridge first
     const patterns = suggestAllowPatterns(command);
     const decision = await bridge.confirm(
-        { kind: "bash", command, cwd: ctx.cwd, patterns, title },
+        { kind: "bash", command, cwd: ctx.cwd, patterns, title, toolCallId: ctx.toolCallId },
         { signal: ctx.signal },
     );
     if (ctx.signal?.aborted) throw new Error("Command aborted");

@@ -1,6 +1,6 @@
 import type { PreviewAnnotationPayload } from "@loop/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import { ComposerPreviewAnnotationCards } from "./ComposerPreviewAnnotationCards";
 

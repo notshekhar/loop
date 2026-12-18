@@ -1,5 +1,5 @@
 import * as Cause from "effect/Cause";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { findErrorTraceId } from "./errorTrace.ts";
 

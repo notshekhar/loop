@@ -36,7 +36,7 @@ import {
     UI_TOOL_NAME,
 } from "../../tools";
 import { getSetting } from "../../settings";
-import { getMcpManager, isMcpEnabled, shouldUseToolSearch } from "../../mcp";
+import { getMcpManager, isMcpEnabled, sessionMcpTools, shouldUseToolSearch } from "../../mcp";
 import { getExtensionHost } from "../../extensions";
 import type { TurnContext } from "../../extensions/api";
 import { createTeamTools, isThreadTeamsEnabled } from "../../teams";
@@ -122,6 +122,9 @@ function addInheritableTools(tools: ToolMap, opts: RunTurnOptions, allowed: Allo
     // only narrow what it inherits, never widen it.
     if (!isUnrestricted(allowed)) return;
     if (isMcpEnabled()) addMcpTools(tools);
+    // The session's own servers (an ACP client's) are the client's explicit
+    // ask, so the master switch for the user's servers does not hide them.
+    Object.assign(tools, sessionMcpTools(opts.session.id));
     // With no extensions loaded both maps are empty, so the turn's toolset is
     // byte-for-byte the builtin set. Removals drop builtins an extension
     // explicitly overrode.

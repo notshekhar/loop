@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@loop/runtime/environment";
 import { type EnvironmentId, ThreadId } from "@loop/contracts";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   migratePersistedRightPanelState,

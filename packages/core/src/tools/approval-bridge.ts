@@ -27,6 +27,9 @@ export interface BashApprovalRequest {
     patterns: string[];
     /** Optional prompt headline override (e.g. the rule that forced the ask). */
     title?: string;
+    /** The model's tool call this prompt gates, so a client can show the
+     * question on that call — the prompt reaches the stream before the call does. */
+    toolCallId?: string;
 }
 
 /**

@@ -47,6 +47,7 @@
         "clean": "rm -rf dist"
     },
     "dependencies": {
+        "@agentclientprotocol/sdk": "2.15.0",
         "@notshekhar/loop-core": "*",
         "@notshekhar/loop-tui": "*",
         "chalk": "^5.5.0",

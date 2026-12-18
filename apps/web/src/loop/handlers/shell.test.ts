@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { rememberAddedProject } from "./addedProjects.ts";
 import type { LoopServerInfo } from "./serverConfig.ts";

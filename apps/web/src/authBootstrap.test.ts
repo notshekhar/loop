@@ -14,7 +14,7 @@
  * What is worth pinning is what replaced it: the gate opens locally, every
  * time, with the scopes the app needs, and it never touches the network.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   __resetServerAuthBootstrapForTests,

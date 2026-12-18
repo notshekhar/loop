@@ -92,7 +92,7 @@ HOW to ask: phrase each question as one complete, specific sentence ending in a 
             if (!bridge) {
                 return "The ask tool is not available in this session (no interactive UI). Proceed without asking.";
             }
-            const answers = await bridge.ask(questions, { signal });
+            const answers = await bridge.ask(questions, { signal, toolCallId: options?.toolCallId });
             if (signal?.aborted) throw new Error("Operation aborted");
             return formatAskAnswers(questions, answers);
         },

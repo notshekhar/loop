@@ -122,7 +122,7 @@ export interface AppSettings {
     /** Websearch tool backed by DuckDuckGo's HTML endpoint — no API key, but
      * unofficial: may rate-limit or break on markup changes. Default OFF. */
     webSearch?: boolean;
-    /** `loop serve` — WebSocket RPC server + web UI. Remote code execution by
+    /** `loop serve` — WebSocket RPC server for remote loop TUIs. Remote code execution by
      * design: anyone with the URL+token controls this machine. Default OFF. */
     serve?: boolean;
     /** Offer the terminal to OTHER devices over `loop serve` / `/rc` (this

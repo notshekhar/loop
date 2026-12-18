@@ -3,7 +3,7 @@
     "extends": "./tsconfig.base.json",
     "compilerOptions": {
         "lib": ["ES2024", "DOM"],
-        "types": ["bun", "node"]
+        "types": ["bun-types", "node"]
     },
     "include": [
         "scripts/*.ts",

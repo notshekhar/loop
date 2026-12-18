@@ -9,7 +9,7 @@ import type {
   GitStackedAction,
   VcsStatusResult,
 } from "@loop/contracts";
-import { useEffectEvent } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import {
   buildGitActionProgressStages,
   type DefaultBranchConfirmableAction,
@@ -251,64 +251,82 @@ interface RunGitActionDeps {
 /**
  * Runs a stacked git action behind a progress toast: asks first on the default
  * branch, streams hook output into the toast, then settles it as success or error.
+ * `rerun` is what the success toast's follow-up button calls.
+ */
+async function runGitActionWithToast(
+  deps: RunGitActionDeps,
+  input: RunGitActionWithToastInput,
+  rerun: RunGitActionWithToast,
+): Promise<void> {
+  const { action, commitMessage, onConfirmed, progressToastId, filePaths } = input;
+  const { featureBranch = false } = input;
+  const actionStatus = input.statusOverride ?? deps.gitStatusForActions;
+  const gate = resolveDefaultBranchGate(input, actionStatus, deps.isDefaultRef);
+  if (gate === "abort") return;
+  if (gate !== "run") {
+    deps.setPendingDefaultBranchAction(gate);
+    return;
+  }
+  onConfirmed?.();
+
+  const progressStages = buildGitActionProgressStages({
+    action,
+    hasCustomCommitMessage: !!commitMessage?.trim(),
+    hasWorkingTreeChanges: !!actionStatus?.hasWorkingTreeChanges,
+    featureBranch,
+    terminology: deps.changeRequestTerminology,
+    shouldPushBeforePr:
+      action === "create_pr" &&
+      (!actionStatus?.hasUpstream || (actionStatus?.aheadCount ?? 0) > 0),
+  });
+  const scopedToastData = deps.threadToastData ? { ...deps.threadToastData } : undefined;
+  const actionId = randomUUID();
+  const resolvedProgressToastId = beginGitActionProgress(deps.activeGitActionProgressRef, {
+    progressToastId,
+    title: progressStages[0] ?? DEFAULT_PROGRESS_TITLE,
+    scopedToastData,
+    actionId,
+  });
+
+  const result = await deps.runImmediateGitAction.run({
+    actionId,
+    action,
+    ...(commitMessage ? { commitMessage } : {}),
+    ...(featureBranch ? { featureBranch } : {}),
+    ...(filePaths ? { filePaths } : {}),
+    onProgress: createProgressEventHandler(
+      deps.activeGitActionProgressRef,
+      deps.gitCwd,
+      deps.updateActiveProgressToast,
+    ),
+  });
+
+  deps.activeGitActionProgressRef.current = null;
+  if (result._tag === "Failure") {
+    showGitActionFailure(resolvedProgressToastId, result, scopedToastData);
+    return;
+  }
+
+  deps.syncThreadBranchAfterGitAction(result.value);
+  showGitActionSuccess(resolvedProgressToastId, result.value, scopedToastData, (next) => {
+    void rerun({ action: next });
+  });
+}
+
+/**
+ * The runner as a stable callback that always sees the latest props. Toast
+ * buttons call it long after the render that made them, so it reads `deps`
+ * through a ref — `useEffectEvent` would do the same, but React only allows
+ * calling one from inside an effect, never handing it out.
  */
 export function useRunGitActionWithToast(deps: RunGitActionDeps): RunGitActionWithToast {
-  const runGitActionWithToast: RunGitActionWithToast = useEffectEvent(
-    async (input: RunGitActionWithToastInput) => {
-      const { action, commitMessage, onConfirmed, progressToastId, filePaths } = input;
-      const { featureBranch = false } = input;
-      const actionStatus = input.statusOverride ?? deps.gitStatusForActions;
-      const gate = resolveDefaultBranchGate(input, actionStatus, deps.isDefaultRef);
-      if (gate === "abort") return;
-      if (gate !== "run") {
-        deps.setPendingDefaultBranchAction(gate);
-        return;
-      }
-      onConfirmed?.();
-
-      const progressStages = buildGitActionProgressStages({
-        action,
-        hasCustomCommitMessage: !!commitMessage?.trim(),
-        hasWorkingTreeChanges: !!actionStatus?.hasWorkingTreeChanges,
-        featureBranch,
-        terminology: deps.changeRequestTerminology,
-        shouldPushBeforePr:
-          action === "create_pr" &&
-          (!actionStatus?.hasUpstream || (actionStatus?.aheadCount ?? 0) > 0),
-      });
-      const scopedToastData = deps.threadToastData ? { ...deps.threadToastData } : undefined;
-      const actionId = randomUUID();
-      const resolvedProgressToastId = beginGitActionProgress(deps.activeGitActionProgressRef, {
-        progressToastId,
-        title: progressStages[0] ?? DEFAULT_PROGRESS_TITLE,
-        scopedToastData,
-        actionId,
-      });
-
-      const result = await deps.runImmediateGitAction.run({
-        actionId,
-        action,
-        ...(commitMessage ? { commitMessage } : {}),
-        ...(featureBranch ? { featureBranch } : {}),
-        ...(filePaths ? { filePaths } : {}),
-        onProgress: createProgressEventHandler(
-          deps.activeGitActionProgressRef,
-          deps.gitCwd,
-          deps.updateActiveProgressToast,
-        ),
-      });
-
-      deps.activeGitActionProgressRef.current = null;
-      if (result._tag === "Failure") {
-        showGitActionFailure(resolvedProgressToastId, result, scopedToastData);
-        return;
-      }
-
-      deps.syncThreadBranchAfterGitAction(result.value);
-      showGitActionSuccess(resolvedProgressToastId, result.value, scopedToastData, (next) => {
-        void runGitActionWithToast({ action: next });
-      });
-    },
+  const latestDeps = useRef(deps);
+  useLayoutEffect(() => {
+    latestDeps.current = deps;
+  });
+  const run: RunGitActionWithToast = useCallback(
+    (input) => runGitActionWithToast(latestDeps.current, input, run),
+    [],
   );
-  return runGitActionWithToast;
+  return run;
 }

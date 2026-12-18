@@ -1,5 +1,5 @@
 import { EnvironmentId } from "@loop/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { areProjectPathSearchTargetsEqual } from "./queries";
 

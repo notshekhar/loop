@@ -1,6 +1,6 @@
 import { scopeProjectRef } from "@loop/runtime/environment";
 import { EnvironmentId, ProjectId } from "@loop/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 import {
   resolveThreadActionProjectRef,
   resolveNewDraftStartFromOrigin,

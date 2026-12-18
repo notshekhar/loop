@@ -1,6 +1,6 @@
 import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@loop/contracts";
 import * as Effect from "effect/Effect";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   getPrimaryKnownEnvironment,

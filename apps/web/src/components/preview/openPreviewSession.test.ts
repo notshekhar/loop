@@ -1,7 +1,7 @@
 import type { PreviewOpenInput, PreviewSessionSnapshot, ScopedThreadRef } from "@loop/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readThreadPreviewState, resetPreviewStateForTests } from "~/previewStateStore";
 

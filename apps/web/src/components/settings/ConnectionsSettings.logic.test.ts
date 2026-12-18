@@ -1,5 +1,5 @@
 import type { DesktopWslState } from "@loop/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 import { applyWslEnableSelection } from "./ConnectionsSettings.logic";
 
 const baseWslState: DesktopWslState = {

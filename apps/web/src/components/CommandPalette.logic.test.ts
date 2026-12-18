@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@loop/contracts";
 import type { Thread } from "../types";
 import {

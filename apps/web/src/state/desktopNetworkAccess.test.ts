@@ -2,7 +2,7 @@ import type { AdvertisedEndpoint, DesktopServerExposureState } from "@loop/contr
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AtomRegistry } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import { createDesktopNetworkAccessStateAtom } from "./desktopNetworkAccess";
 

@@ -1,6 +1,6 @@
 import type { ClientOrchestrationCommand } from "@loop/contracts";
 import * as Effect from "effect/Effect";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { agentOptionOf, dispatchCommand, thinkingLevelOf } from "./dispatch.ts";
 import { useQueuedTurnsStore } from "../../queuedTurnsStore.ts";

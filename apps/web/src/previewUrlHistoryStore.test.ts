@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@loop/contracts";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { selectPreviewUrlHistory, usePreviewUrlHistoryStore } from "./previewUrlHistoryStore";
 

@@ -1,5 +1,5 @@
 import type { DiffsHighlighter } from "@pierre/diffs";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vitest";
 
 const { getSharedHighlighter } = vi.hoisted(() => ({
   getSharedHighlighter: vi.fn(),

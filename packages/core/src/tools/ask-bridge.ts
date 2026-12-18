@@ -32,13 +32,19 @@ export interface AskAnswer {
     note?: string;
 }
 
+export interface AskOptions {
+    signal?: AbortSignal;
+    toolCallId?: string;
+}
+
 export interface AskUserBridge {
     /**
      * Show the questions one at a time and resolve with index-aligned answers.
      * Must resolve promptly (remaining answers declined) when `signal` aborts,
-     * and must always restore the editor UI on exit.
+     * and must always restore the editor UI on exit. `toolCallId` is the ask
+     * call itself, so a client can show the questions on it.
      */
-    ask(questions: AskQuestion[], opts?: { signal?: AbortSignal }): Promise<AskAnswer[]>;
+    ask(questions: AskQuestion[], opts?: AskOptions): Promise<AskAnswer[]>;
 }
 
 let bridge: AskUserBridge | null = null;

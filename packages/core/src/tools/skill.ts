@@ -32,6 +32,17 @@ export function stripSkillFrontmatter(content: string): string {
     return content.replace(/^---[\s\S]*?---\s*\n/, "").trim();
 }
 
+/**
+ * The user message a typed skill command sends: the skill inside a `<skill>`
+ * block (the TUI's parseSkillBlock reads this exact shape back to fold it),
+ * then the user's own words. Throws when the skill file can't be read.
+ */
+export function skillMessage(skill: Skill, args: string): string {
+    const content = stripSkillFrontmatter(readFileSync(skill.filePath, "utf8"));
+    const block = `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${content}\n</skill>`;
+    return args ? `${block}\n\n${args}` : block;
+}
+
 export function createSkillTool(ctx: SkillToolContext) {
     return tool({
         description:

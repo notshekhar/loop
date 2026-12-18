@@ -57,7 +57,7 @@ describe("createBtwThread", () => {
 
     test("refuses an empty question", async () => {
         const manager = new SessionManager();
-        expect(createBtwThread(manager, await sourceChat(manager), "  ")).rejects.toThrow("empty");
+        await expect(createBtwThread(manager, await sourceChat(manager), "  ")).rejects.toThrow("empty");
     });
 });
 

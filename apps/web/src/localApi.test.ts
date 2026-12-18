@@ -3,7 +3,7 @@ import {
   type ContextMenuItem,
   type DesktopBridge,
 } from "@loop/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const showContextMenuFallbackMock =
   vi.fn<

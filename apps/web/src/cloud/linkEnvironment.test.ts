@@ -12,7 +12,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { HttpClient } from "effect/http";
-import { afterEach, beforeEach, vi } from "vite-plus/test";
+import { afterEach, beforeEach, vi } from "vitest";
 import {
   AVAILABLE_CONNECTION_STATE,
   EnvironmentSupervisor,
@@ -251,7 +251,8 @@ describe("web cloud link environment client", () => {
       yield* withServices(readPrimaryCloudLinkState({ target: TARGET }));
 
       const request = new Request(fetchMock.mock.calls[0]?.[0], fetchMock.mock.calls[0]?.[1]);
-      expect(request.credentials).not.toBe("include");
+      // Read from fetch's options: Bun's Request ignores `credentials` and always reports "include".
+      expect((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.credentials).toBe("omit");
       expect(request.headers.get("authorization")).toBe("Bearer desktop-bearer-token");
     }),
   );

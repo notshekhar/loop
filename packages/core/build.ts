@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { webAppPackPlugin } from "./build-web-app";
 
 const pkg = JSON.parse(readFileSync(join(import.meta.dir, "package.json"), "utf8")) as {
     dependencies?: Record<string, string>;
@@ -22,10 +21,7 @@ const externals = [
     "bun:ffi",
 ];
 
-// serve's UI (apps/web, the desktop app's React app) ships packed beside the
-// bundle, so an npm install serves it without the workspace on disk.
 const outdir = join(import.meta.dir, "dist");
-const webApp = await webAppPackPlugin("dist", outdir);
 
 const result = await Bun.build({
     entrypoints: [join(import.meta.dir, "src/index.ts")],
@@ -34,7 +30,6 @@ const result = await Bun.build({
     format: "esm",
     minify: { whitespace: true, identifiers: false, syntax: true },
     external: externals,
-    plugins: [webApp],
 });
 
 if (!result.success) {

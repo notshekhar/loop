@@ -1,6 +1,6 @@
 import { getAppDataDir } from "../app-profile";
 import { basename, join } from "node:path";
-import { ulid } from "ulid";
+import { isValid as isUlid, ulid } from "ulid";
 import { debugLog } from "../debug";
 import type { Entry, ProviderId, SessionInfoData } from "../types";
 import { Session, generateEntryId } from "./session";
@@ -41,6 +41,22 @@ export interface NewSessionOptions {
     model: string;
     /** Canonical transcript address of the session this one was started from. */
     parentSession?: string;
+    /**
+     * The id to create it under, when a client handed one out before the
+     * session was worth writing (an ACP `session/new` that may never get a
+     * prompt). Must be an unused ULID; absent, one is made.
+     */
+    id?: string;
+}
+
+/** A new session id, in the format `create({ id })` accepts. */
+export function newSessionId(): string {
+    return ulid();
+}
+
+function assertFreeId(id: string): void {
+    if (!isUlid(id)) throw new Error(`Not a session id: ${id}`);
+    if (getSessionStore().getSession(id)) throw new Error(`Session already exists: ${id}`);
 }
 
 function toSessionInfo(record: SessionRecord): SessionInfo {
@@ -105,7 +121,8 @@ export class SessionManager {
     }
 
     async create(opts: NewSessionOptions): Promise<Session> {
-        const id = ulid();
+        const id = opts.id ?? ulid();
+        if (opts.id !== undefined) assertFreeId(opts.id);
         const info: SessionInfoData = {
             id,
             createdAt: Date.now(),

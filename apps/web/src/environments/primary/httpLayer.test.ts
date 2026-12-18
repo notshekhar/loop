@@ -30,7 +30,8 @@ describe.sequential("primary environment HTTP layer", () => {
       yield* HttpClient.get("http://127.0.0.1:3773/api/auth/session");
 
       const request = new Request(fetchMock.mock.calls[0]?.[0], fetchMock.mock.calls[0]?.[1]);
-      expect(request.credentials).toBe("include");
+      // Read from fetch's options: Bun's Request ignores `credentials` and always reports "include".
+      expect((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.credentials).toBe("include");
       expect(request.headers.get("authorization")).toBeNull();
     }).pipe(Effect.provide(makePrimaryEnvironmentHttpLayer()));
   });
@@ -58,7 +59,8 @@ describe.sequential("primary environment HTTP layer", () => {
       yield* HttpClient.get("http://127.0.0.1:3773/api/connect/link-state");
 
       const request = new Request(fetchMock.mock.calls[0]?.[0], fetchMock.mock.calls[0]?.[1]);
-      expect(request.credentials).not.toBe("include");
+      // Read from fetch's options: Bun's Request ignores `credentials` and always reports "include".
+      expect((fetchMock.mock.calls[0]?.[1] as RequestInit | undefined)?.credentials).toBe("omit");
       expect(request.headers.get("authorization")).toBe("Bearer desktop-bearer-token");
     }).pipe(Effect.provide(makePrimaryEnvironmentHttpLayer()));
   });

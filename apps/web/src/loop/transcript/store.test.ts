@@ -3,7 +3,7 @@
  * later event, each applied once. These pin the ordering that makes it exact —
  * the guarantees the old history/live merge kept getting wrong.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import type { LoopEvent, LoopHost } from "../transport.ts";
 import { forgetTranscriptsForTests, readTranscript, watchTranscript } from "./store.ts";

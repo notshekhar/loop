@@ -1,5 +1,5 @@
 import { WS_METHODS } from "@loop/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   acknowledgeRpcRequest,

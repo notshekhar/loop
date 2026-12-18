@@ -5,7 +5,7 @@ import {
   type PreviewSessionSnapshot,
   ThreadId,
 } from "@loop/contracts";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   __testing,

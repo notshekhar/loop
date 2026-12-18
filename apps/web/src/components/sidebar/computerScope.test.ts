@@ -1,5 +1,5 @@
 import type { EnvironmentId } from "@loop/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { computerOptions, resolveComputerScope } from "./computerScope";
 

@@ -1,6 +1,6 @@
 import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@loop/contracts";
 import { DEFAULT_UNIFIED_SETTINGS, type UnifiedSettings } from "@loop/contracts/settings";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import { deriveProviderInstanceEntries } from "./providerInstances";
 import {
   getAppModelOptionsForInstance,

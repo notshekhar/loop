@@ -1,6 +1,6 @@
 import type { FileTreeDirectoryHandle } from "@pierre/trees";
 import { FileTree } from "@pierre/trees";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 /**
  * The file browser drives the tree's search from its own input (`search: false`),

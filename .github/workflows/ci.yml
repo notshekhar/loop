@@ -18,21 +18,18 @@ jobs:
             - uses: actions/checkout@v4
             - uses: oven-sh/setup-bun@v2
               with:
-                  bun-version: 1.4.5
+                  bun-version: 1.5.0
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
             - run: bun install --frozen-lockfile
+            # The CLI only: loop's web, desktop and mobile apps stay in the repo
+            # but are no longer built, tested or shipped (fx is the desktop app).
+            # Errors fail the job; warnings show as annotations only.
+            - run: bun run lint
             # Bundlers only transpile, so this is the one step that sees type errors.
-            - run: bun run typecheck
-            # Scoped on purpose. A bare `bun test` walks the whole workspace and
-            # picks up apps/web's suite, which is written for vitest — under bun
-            # it throws on `vi.waitFor` / `vite-plus/test` and then never exits,
-            # hanging the job until the 6h runner timeout. The web app runs its
-            # own runner below.
-            - run: bun test packages apps/desktop
-            - name: Web app tests (vitest)
-              run: bun run --filter @loop/web test
+            - run: bun scripts/typecheck.ts --skip=apps/web,apps/desktop,apps/mobile
+            - run: bun test packages
             - run: bun run build
             - name: Smoke test built CLI
               run: node packages/cli/dist/cli.js --help || node packages/cli/dist/cli.js help || true

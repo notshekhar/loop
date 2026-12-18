@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { listEntries, readFile, searchEntries, writeFile } from "./files.ts";
 import type { LoopFilesystemBridge, WorkspaceEntry } from "../transport.ts";

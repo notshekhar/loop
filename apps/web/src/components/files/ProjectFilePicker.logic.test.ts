@@ -1,4 +1,4 @@
-import { assert, describe, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { getProjectFilePickerMatches } from "./ProjectFilePicker.logic";
 
@@ -16,7 +16,7 @@ const entries = [
 
 describe("getProjectFilePickerMatches", () => {
   it("returns files only and preserves index order for an empty query", () => {
-    assert.deepEqual(pathsForQuery(entries, ""), [
+    expect(pathsForQuery(entries, "")).toEqual([
       { name: "index.ts", path: "apps/web/src/index.ts" },
       { name: "index.ts", path: "packages/shared/src/index.ts" },
       { name: "README.md", path: "README.md" },
@@ -25,7 +25,7 @@ describe("getProjectFilePickerMatches", () => {
   });
 
   it("preserves the server result order", () => {
-    assert.deepEqual(pathsForQuery(entries, "index"), [
+    expect(pathsForQuery(entries, "index")).toEqual([
       { name: "index.ts", path: "apps/web/src/index.ts" },
       { name: "index.ts", path: "packages/shared/src/index.ts" },
       { name: "README.md", path: "README.md" },
@@ -34,13 +34,10 @@ describe("getProjectFilePickerMatches", () => {
   });
 
   it("supports space-separated path tokens and a result limit", () => {
-    assert.deepEqual(
-      getProjectFilePickerMatches(entries, "src index", 1).map(({ name, path }) => ({
+    expect(getProjectFilePickerMatches(entries, "src index", 1).map(({ name, path }) => ({
         name,
         path,
-      })),
-      [{ name: "index.ts", path: "apps/web/src/index.ts" }],
-    );
+      }))).toEqual([{ name: "index.ts", path: "apps/web/src/index.ts" }]);
   });
 
   it("matches ordered characters while allowing skipped characters", () => {
@@ -54,11 +51,8 @@ describe("getProjectFilePickerMatches", () => {
       },
     ] as const;
 
-    assert.deepEqual(
-      pathsForQuery(fuzzyEntries, "testf").map(({ name }) => name),
-      ["TestFlags.tsx", "SubtestFlow.tsx", "useSubtestFlags.ts", "useTabActivity.ts"],
-    );
-    assert.deepEqual(getProjectFilePickerMatches(fuzzyEntries, "tsfl")[0], {
+    expect(pathsForQuery(fuzzyEntries, "testf").map(({ name }) => name)).toEqual(["TestFlags.tsx", "SubtestFlow.tsx", "useSubtestFlags.ts", "useTabActivity.ts"]);
+    expect(getProjectFilePickerMatches(fuzzyEntries, "tsfl")[0]).toEqual({
       name: "TestFlags.tsx",
       nameMatchIndices: [0, 2, 4, 5],
       path: "src/TestFlags.tsx",
@@ -67,17 +61,11 @@ describe("getProjectFilePickerMatches", () => {
   });
 
   it("uses the first ordered subsequence for highlighting", () => {
-    assert.deepEqual(
-      getProjectFilePickerMatches([{ kind: "file", path: "aabba" }], "aba")[0]?.nameMatchIndices,
-      [0, 2, 4],
-    );
+    expect(getProjectFilePickerMatches([{ kind: "file", path: "aabba" }], "aba")[0]?.nameMatchIndices).toEqual([0, 2, 4]);
   });
 
   it("normalizes path prefixes consistently with server search", () => {
-    assert.deepEqual(
-      getProjectFilePickerMatches([{ kind: "file", path: "src/index.ts" }], "@/src")[0]
-        ?.pathMatchIndices,
-      [0, 1, 2],
-    );
+    expect(getProjectFilePickerMatches([{ kind: "file", path: "src/index.ts" }], "@/src")[0]
+        ?.pathMatchIndices).toEqual([0, 1, 2]);
   });
 });

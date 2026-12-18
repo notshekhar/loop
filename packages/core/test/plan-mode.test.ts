@@ -62,10 +62,10 @@ describe("plan mode tool gating", () => {
         setPlanMode(SID, true);
         const edit = createEditTool({ cwd: dir, sessionId: SID });
         const write = createWriteTool({ cwd: dir, sessionId: SID });
-        expect(exec(edit, { path: "a.txt", edits: [{ oldText: "hello", newText: "bye" }] })).rejects.toThrow(
+        await expect(exec(edit, { path: "a.txt", edits: [{ oldText: "hello", newText: "bye" }] })).rejects.toThrow(
             /Plan mode is active/,
         );
-        expect(exec(write, { path: "b.txt", content: "x" })).rejects.toThrow(/Plan mode is active/);
+        await expect(exec(write, { path: "b.txt", content: "x" })).rejects.toThrow(/Plan mode is active/);
     });
 
     test("other sessions are unaffected", async () => {
@@ -165,7 +165,7 @@ describe("exit_plan_mode tool", () => {
         expect(out).toContain("stays ON");
         expect(isPlanModeActive(SID)).toBe(true);
         const write = createWriteTool({ cwd: dir, sessionId: SID });
-        expect(exec(write, { path: "f.txt", content: "x" })).rejects.toThrow(/Plan mode is active/);
+        await expect(exec(write, { path: "f.txt", content: "x" })).rejects.toThrow(/Plan mode is active/);
     });
 
     test("a title-only delivery is rejected without prompting", async () => {

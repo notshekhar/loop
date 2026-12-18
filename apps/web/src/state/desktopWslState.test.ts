@@ -2,7 +2,7 @@ import type { DesktopWslState } from "@loop/contracts";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AtomRegistry } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import { createDesktopWslStateAtom } from "./desktopWslState";
 

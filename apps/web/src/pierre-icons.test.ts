@@ -1,4 +1,4 @@
-import { assert, describe, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   hasSpecificPierreIconForFileName,
@@ -9,49 +9,40 @@ import {
 
 describe("Pierre file icons", () => {
   it("uses Pierre exact filename and complete-set extension mappings", () => {
-    assert.equal(resolvePierreIconForEntry("Dockerfile", "file")?.token, "docker");
-    assert.equal(resolvePierreIconForEntry("src/Button.tsx", "file")?.token, "react");
-    assert.equal(resolvePierreIconForEntry("vite.config.ts", "file")?.token, "vite");
+    expect(resolvePierreIconForEntry("Dockerfile", "file")?.token).toBe("docker");
+    expect(resolvePierreIconForEntry("src/Button.tsx", "file")?.token).toBe("react");
+    expect(resolvePierreIconForEntry("vite.config.ts", "file")?.token).toBe("vite");
   });
 
   it("extends Pierre with Loop-specific exact filename icons", () => {
-    assert.equal(
-      resolvePierreIconForEntry("package.json", "file")?.name,
-      "loop-file-icon-package-json",
-    );
-    assert.equal(
-      resolvePierreIconForEntry("config/tsconfig.json", "file")?.name,
-      "loop-file-icon-tsconfig",
-    );
-    assert.equal(resolvePierreIconForEntry("AGENTS.md", "file")?.name, "loop-file-icon-agents");
-    assert.equal(resolvePierreIconForEntry("CLAUDE.md", "file")?.name, "loop-file-icon-claude");
-    assert.equal(resolvePierreIconForEntry("README.md", "file")?.name, "loop-file-icon-readme");
-    assert.equal(resolvePierreIconForEntry("pnpm-lock.yaml", "file")?.name, "loop-file-icon-pnpm");
-    assert.equal(
-      resolvePierreIconForEntry("pnpm-workspace.yaml", "file")?.name,
-      "loop-file-icon-pnpm",
-    );
+    expect(resolvePierreIconForEntry("package.json", "file")?.name).toBe("loop-file-icon-package-json");
+    expect(resolvePierreIconForEntry("config/tsconfig.json", "file")?.name).toBe("loop-file-icon-tsconfig");
+    expect(resolvePierreIconForEntry("AGENTS.md", "file")?.name).toBe("loop-file-icon-agents");
+    expect(resolvePierreIconForEntry("CLAUDE.md", "file")?.name).toBe("loop-file-icon-claude");
+    expect(resolvePierreIconForEntry("README.md", "file")?.name).toBe("loop-file-icon-readme");
+    expect(resolvePierreIconForEntry("pnpm-lock.yaml", "file")?.name).toBe("loop-file-icon-pnpm");
+    expect(resolvePierreIconForEntry("pnpm-workspace.yaml", "file")?.name).toBe("loop-file-icon-pnpm");
   });
 
   it("ships every custom icon referenced by the extended resolver", () => {
     const customIconNames = new Set(Object.values(LOOP_PIERRE_ICONS.byFileName));
     for (const iconName of customIconNames) {
-      assert.include(LOOP_PIERRE_ICONS.spriteSheet, `id="${iconName}"`);
+      expect(LOOP_PIERRE_ICONS.spriteSheet).toContain(`id="${iconName}"`);
     }
   });
 
   it("uses the Pierre default icon for unknown file types", () => {
-    assert.equal(resolvePierreIconForEntry("artifact.unknown-ext", "file")?.token, "default");
-    assert.isFalse(hasSpecificPierreIconForFileName("artifact.unknown-ext"));
+    expect(resolvePierreIconForEntry("artifact.unknown-ext", "file")?.token).toBe("default");
+    expect(hasSpecificPierreIconForFileName("artifact.unknown-ext")).toBe(false);
   });
 
   it("leaves directory rendering to the shared folder fallback", () => {
-    assert.isNull(resolvePierreIconForEntry("packages/client-runtime", "directory"));
+    expect(resolvePierreIconForEntry("packages/client-runtime", "directory")).toBeNull();
   });
 
   it("normalizes common markdown fence language aliases", () => {
-    assert.equal(syntheticFileNameForLanguageId("typescript"), "file.ts");
-    assert.equal(syntheticFileNameForLanguageId("shellscript"), "file.sh");
-    assert.equal(syntheticFileNameForLanguageId("python"), "file.py");
+    expect(syntheticFileNameForLanguageId("typescript")).toBe("file.ts");
+    expect(syntheticFileNameForLanguageId("shellscript")).toBe("file.sh");
+    expect(syntheticFileNameForLanguageId("python")).toBe("file.py");
   });
 });

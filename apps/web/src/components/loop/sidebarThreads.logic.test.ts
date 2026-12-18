@@ -1,6 +1,6 @@
 import type { EnvironmentThreadShell } from "@loop/runtime/state/models";
 import type { SidebarThreadRow, SidebarThreadSections } from "./sidebarThreads.logic";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   buildSidebarThreadSections,

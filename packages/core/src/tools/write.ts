@@ -68,6 +68,7 @@ export function createWriteTool(ctx: WriteToolContext) {
                 cwd: ctx.cwd,
                 what: `Writing \`${path}\``,
                 signal,
+                toolCallId: options?.toolCallId,
             });
             const dir = dirname(absolutePath);
             return withFileMutationQueue(absolutePath, async () => {

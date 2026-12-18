@@ -3,7 +3,7 @@
  * which turn; the detail's live overlay does. Losing that id made the view
  * treat the running turn's messages as settled.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import type { EnvironmentThread, EnvironmentThreadShell } from "./models.ts";
 import { mergeEnvironmentThread } from "./threadDetail.ts";

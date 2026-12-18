@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import { SESSION_PAGE } from "../../loop/handlers/sessionPaging";
 import { advanceSessionList } from "./SessionListEnd";

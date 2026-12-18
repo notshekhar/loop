@@ -1,5 +1,5 @@
 import type { EnvironmentConnectionPresentation } from "@loop/runtime/connection";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { presentSavedCloudEnvironmentConnection } from "./cloudEnvironmentConnectionPresentation";
 

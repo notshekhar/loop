@@ -73,7 +73,7 @@ describe("pairing and driving another machine", () => {
     beforeAll(() => {
         storedToken = undefined;
         storedHosts = [];
-        handle = startWebServer({ port: 0, webAppDir: null, version: "1.2.3" });
+        handle = startWebServer({ port: 0, version: "1.2.3" });
         base = `http://127.0.0.1:${handle.port}`;
     });
     afterAll(() => handle.stop());

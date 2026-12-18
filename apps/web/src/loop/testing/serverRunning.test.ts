@@ -7,7 +7,7 @@
  * the live turn stayed `running` forever, which is what pinned the composer on
  * Stop and the timeline on "Working for 12m" until the view was remounted.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   applyLoopEvent,

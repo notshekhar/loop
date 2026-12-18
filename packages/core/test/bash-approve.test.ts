@@ -81,7 +81,7 @@ describe("bash approval gate (bashApprove setting)", () => {
     test("deny: refuses with the user-declined message, command does not run", async () => {
         mem.bashApprove = true;
         fakeBridge(["deny"]);
-        expect(run("echo nope")).rejects.toThrow(/declined/);
+        await expect(run("echo nope")).rejects.toThrow(/declined/);
     });
 
     test("always: runs, persists the pattern per-project, and skips the next prompt", async () => {
@@ -119,14 +119,14 @@ describe("bash approval gate (bashApprove setting)", () => {
         mem.bashDeny = ["echo"];
         mem.bashAllow = ["echo"];
         const requests = fakeBridge(["once"]);
-        expect(run("echo blocked")).rejects.toThrow(/blocked/);
+        await expect(run("echo blocked")).rejects.toThrow(/blocked/);
         expect(requests.length).toBe(0);
     });
 
     test("never: refuses and persists the pattern into bashDeny", async () => {
         mem.bashApprove = true;
         fakeBridge(["never"]);
-        expect(run("echo forbidden")).rejects.toThrow(/declined/);
+        await expect(run("echo forbidden")).rejects.toThrow(/declined/);
         // Waits a tick so the rejection above has landed before asserting.
         await Bun.sleep(0);
         expect(mem.bashDeny as string[]).toContain("echo");
@@ -136,7 +136,7 @@ describe("bash approval gate (bashApprove setting)", () => {
         mem.bashApprove = true;
         mem.bashAllow = ["rm"];
         const requests = fakeBridge(["deny"]);
-        expect(run("rm -f /nonexistent-loop-test")).rejects.toThrow(/declined/);
+        await expect(run("rm -f /nonexistent-loop-test")).rejects.toThrow(/declined/);
         await Bun.sleep(0);
         expect(requests.length).toBe(1);
     });
@@ -146,14 +146,14 @@ describe("permission rules (settings `permissions`)", () => {
     test("deny rule refuses without any prompt", async () => {
         mem.permissions = { deny: ["Bash(echo *)"] };
         const requests = fakeBridge(["once"]);
-        expect(run("echo blocked")).rejects.toThrow(/permission rule/);
+        await expect(run("echo blocked")).rejects.toThrow(/permission rule/);
         await Bun.sleep(0);
         expect(requests.length).toBe(0);
     });
 
     test("deny rule catches a hidden segment behind an allowed prefix", async () => {
         mem.permissions = { allow: ["Bash(git *)"], deny: ["Bash(rm *)"] };
-        expect(run("git status && rm -rf /tmp/x")).rejects.toThrow(/permission rule/);
+        await expect(run("git status && rm -rf /tmp/x")).rejects.toThrow(/permission rule/);
     });
 
     test("ask rule prompts even with bashApprove off", async () => {
@@ -166,7 +166,7 @@ describe("permission rules (settings `permissions`)", () => {
 
     test("ask rule with no bridge fails closed (print mode)", async () => {
         mem.permissions = { ask: ["Bash(echo *)"] };
-        expect(run("echo headless")).rejects.toThrow(/interactive user approval/);
+        await expect(run("echo headless")).rejects.toThrow(/interactive user approval/);
     });
 
     test("a remembered grant satisfies an ask rule without re-prompting", async () => {

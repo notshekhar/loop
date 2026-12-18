@@ -1,5 +1,5 @@
 import { managedRelaySessionAtom, setManagedRelaySession } from "@loop/runtime/relay";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {

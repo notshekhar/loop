@@ -1,14 +1,14 @@
-import { describe, assert, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import { isWindowsPlatform } from "./utils";
 
 describe("isWindowsPlatform", () => {
   it("matches Windows platform identifiers", () => {
-    assert.isTrue(isWindowsPlatform("Win32"));
-    assert.isTrue(isWindowsPlatform("Windows"));
-    assert.isTrue(isWindowsPlatform("windows_nt"));
+    expect(isWindowsPlatform("Win32")).toBe(true);
+    expect(isWindowsPlatform("Windows")).toBe(true);
+    expect(isWindowsPlatform("windows_nt")).toBe(true);
   });
 
   it("does not match darwin", () => {
-    assert.isFalse(isWindowsPlatform("darwin"));
+    expect(isWindowsPlatform("darwin")).toBe(false);
   });
 });

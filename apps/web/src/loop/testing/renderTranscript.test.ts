@@ -7,7 +7,7 @@
  * the one property no single layer's test can show, because it only goes wrong
  * where the three arrays the contract demands get merged back together.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { derivePendingApprovals, derivePendingUserInputs } from "../../session-logic";
 import { renderTranscript, type LoopEventPart } from "./renderTranscript.ts";

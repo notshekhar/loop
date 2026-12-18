@@ -1,6 +1,6 @@
 import { EDITORS } from "@loop/contracts";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { detectEditors, openInEditor, resetEditorDetection } from "./editors.ts";
 import type { LoopShellBridge } from "../transport.ts";

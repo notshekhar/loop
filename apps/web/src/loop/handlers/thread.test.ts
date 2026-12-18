@@ -12,7 +12,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { applyLoopEvent, beginLiveTurn, clearLiveTurn, readLiveTurn } from "./liveTurn.ts";
 import { applyEvents, fromEntries, type Transcript } from "@loop/transcript";

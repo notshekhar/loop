@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { attachTerminal, openTerminal, terminalEventStream } from "./terminal.ts";
 import type { LoopPtyBridge, TerminalOutput, TerminalSnapshot } from "../transport.ts";

@@ -349,7 +349,7 @@ Set run_in_background for a command that is not supposed to finish — a dev ser
                 }
             }
             const signal = options?.abortSignal ?? ctx.abortSignal;
-            await gateBashCommand(command, { cwd: ctx.cwd, signal });
+            await gateBashCommand(command, { cwd: ctx.cwd, signal, toolCallId: options?.toolCallId });
             const output = new OutputAccumulator({ tempFilePrefix: "loop-bash" });
             // Named so promotion can detach it: the registry takes the stream
             // over, and two writers on one child duplicate every chunk.

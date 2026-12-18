@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@loop/runtime/environment";
 import { EnvironmentId, ThreadId, TurnId } from "@loop/contracts";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "./diffPanelStore";
 

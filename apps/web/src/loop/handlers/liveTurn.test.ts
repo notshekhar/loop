@@ -4,7 +4,7 @@
  * broadcasts (`{type, data}` per TURN_EVENT_NAMES), so they exercise the real
  * path rather than a paraphrase of it.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   abandonLiveTurn,

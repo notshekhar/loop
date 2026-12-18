@@ -2,7 +2,7 @@
  * A tree row has to describe itself the way the transcript describes the same
  * entry, or navigating means matching two different vocabularies by eye.
  */
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { treeRowSummary } from "./SessionTreeDialog";
 import type { SessionTreeRow } from "../../loop/tree";

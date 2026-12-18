@@ -2,7 +2,7 @@ import { verifyDpopProof } from "@loop/shared/dpop";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { decodeJwt } from "jose";
-import { vi } from "vite-plus/test";
+import { vi } from "vitest";
 
 import { browserCryptoLayer, createBrowserDpopProof, generateBrowserDpopKey } from "./dpop";
 

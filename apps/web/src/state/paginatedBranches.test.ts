@@ -1,6 +1,6 @@
 import type { VcsListRefsResult } from "@loop/contracts";
 import { AsyncResult } from "effect/reactivity";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import {
   isPaginatedBranchesNextPagePending,

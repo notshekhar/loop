@@ -1,5 +1,5 @@
 import { DEFAULT_CLIENT_SETTINGS } from "@loop/contracts";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 function createLocalStorageStub(): Storage {
   const store = new Map<string, string>();

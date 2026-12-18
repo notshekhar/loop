@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 import * as OpenApi from "effect/http-api/OpenApi";
 
 import { RelayApi } from "./relay.ts";

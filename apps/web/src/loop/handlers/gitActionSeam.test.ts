@@ -21,7 +21,7 @@ import { GitActionProgressEvent } from "@loop/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { runStackedAction } from "../../../../../packages/core/src/workspace/gitActions.ts";
 

@@ -4,3 +4,6 @@ packages/core/src/catalog/generated
 packages/core/src/docs/generated.ts
 bun.lock
 packages/core/test/fixtures
+# Frozen with loop desktop (fx is the desktop app now), and 2-space unlike the
+# rest — formatting it with the root config rewrote ~1000 files.
+apps/web
