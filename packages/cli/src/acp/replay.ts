@@ -10,7 +10,8 @@
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import type { TodoItem } from "@notshekhar/loop-core";
 import type { TranscriptMessage, TranscriptPart } from "@notshekhar/loop-core/transcript";
-import { describeToolCall, finishedContent, outputText } from "./tool-view";
+import { failedCall, finishedCall } from "./tool-result";
+import { describeToolCall } from "./tool-view";
 import { planUpdate } from "./updates";
 
 type ToolLike = Extract<TranscriptPart, { toolCallId: string }>;
@@ -20,15 +21,13 @@ function isToolPart(part: TranscriptPart): part is ToolLike {
 }
 
 function toolCallReplay(part: ToolLike, cwd: string): SessionUpdate {
-    const failed = part.state === "output-error";
-    const result = failed ? (part.errorText ?? "") : outputText(part.toolName, part.output);
+    const finished =
+        part.state === "output-error" ? failedCall(part.errorText ?? "") : finishedCall(part.toolName, part.input, part.output, cwd);
     return {
         sessionUpdate: "tool_call",
         toolCallId: part.toolCallId,
         ...describeToolCall(part.toolName, part.input, cwd),
-        status: failed ? "failed" : "completed",
-        content: finishedContent(part.toolName, part.input, result, cwd),
-        rawOutput: result,
+        ...finished,
     };
 }
 

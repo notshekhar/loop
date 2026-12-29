@@ -13,7 +13,7 @@
  *
  * Team mail is different: added ONCE, at the end of the step it arrives on,
  * it stays where it went in on every later step, so the cached prefix never
- * moves (see team.ts).
+ * moves (see team.ts). So does a message the user steers in (steering.ts).
  */
 import type { ModelMessage } from "ai";
 import {
@@ -31,6 +31,7 @@ import type { Session } from "../../sessions";
 import type { TurnEmitter } from "../events";
 import type { AgentCallConfig } from "../model-call";
 import type { StepPersister } from "./step-persistence";
+import type { SteeringIntake } from "./steering";
 import { takeTeamMail } from "./team";
 
 interface PrepareStepInput {
@@ -38,7 +39,7 @@ interface PrepareStepInput {
     steps?: ReadonlyArray<{ toolCalls?: ReadonlyArray<{ toolName?: string }> }>;
 }
 
-export type PrepareStep = (input: PrepareStepInput) => { messages: ModelMessage[] };
+export type PrepareStep = (input: PrepareStepInput) => Promise<{ messages: ModelMessage[] }>;
 
 export interface StepNoticeSources {
     session: Session;
@@ -46,11 +47,13 @@ export interface StepNoticeSources {
     persister: StepPersister;
     toolsForTurn: Record<string, unknown>;
     basePrepareStep: AgentCallConfig["prepareStep"];
+    /** Undefined for a turn nobody can send messages into. */
+    steering: SteeringIntake | undefined;
 }
 
 /** undefined when nothing would ever be added, so the SDK skips the hook. */
 export function createPrepareStep(sources: StepNoticeSources): PrepareStep | undefined {
-    const { session, toolsForTurn, basePrepareStep } = sources;
+    const { session, toolsForTurn, basePrepareStep, steering } = sources;
     const notices = new OneStepNotices();
     const todoNudger = TODO_TOOL_NAME in toolsForTurn ? createTodoNudger(() => getSessionTodos(session.id)) : null;
     // Background shells announce their own exits: without this "you will be
@@ -62,13 +65,16 @@ export function createPrepareStep(sources: StepNoticeSources): PrepareStep | und
     // The team tools are a turn's only way into a team, and a member is in
     // one already. Checked every step, not once: a lead's team can start mid-turn.
     const mayGetTeamMail = SEND_MESSAGE_TOOL in toolsForTurn || teamOf(session.id) !== null;
-    if (!todoNudger && !announcesShells && !announcesThreads && !basePrepareStep && !mayGetTeamMail) return undefined;
+    if (!todoNudger && !announcesShells && !announcesThreads && !basePrepareStep && !mayGetTeamMail && !steering) {
+        return undefined;
+    }
 
-    return (input) => {
+    return async (input) => {
         const carried = notices.removeFrom(input.messages);
         const mail = mayGetTeamMail ? takeTeamMail(session, sources.emitter, sources.persister) : null;
-        const withMail = mail ? [...carried, mail] : carried;
-        let messages = basePrepareStep ? basePrepareStep({ messages: withMail }).messages : withMail;
+        const steered = steering ? await steering.take() : [];
+        const lasting = [...carried, ...(mail ? [mail] : []), ...steered];
+        let messages = basePrepareStep ? basePrepareStep({ messages: lasting }).messages : lasting;
         if (announcesShells) messages = notices.append(messages, shellExitNotice(session.id));
         if (announcesThreads) messages = notices.append(messages, threadNotice(session.id));
         if (todoNudger) messages = notices.append(messages, todoNudge(todoNudger, input, session.id));

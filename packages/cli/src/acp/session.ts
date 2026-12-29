@@ -25,6 +25,7 @@ import { askAnswers, askForm, declinedAll, type AskPart } from "./elicitation";
 import type { LoopHost } from "./host";
 import { PermissionPrompts, type ApprovalPart } from "./permissions";
 import { compactRequest, loopPrompt, type LoopPrompt } from "./prompt";
+import type { SteerOutcome } from "./steering";
 import { toolKind } from "./tool-view";
 import { acpUsage, errorText, SessionStream, type StreamPart } from "./updates";
 
@@ -109,6 +110,14 @@ export class AcpSession {
         await ended;
         await this.announceTitle();
         return this.outcome();
+    }
+
+    /** Hand a follow-up to the running turn; `promptRequired` when it has to be a prompt of its own. */
+    async steer(blocks: readonly ContentBlock[]): Promise<SteerOutcome> {
+        const prompt = loopPrompt(blocks);
+        if (!this.turnEnded || this.cancelled || compactRequest(prompt)) return "promptRequired";
+        const message = { sessionId: this.id, ...(await this.withSkill(prompt)) };
+        return (await this.host.call<{ outcome: SteerOutcome }>("session.steer", message)).outcome;
     }
 
     /** Tell the client which slash commands this session takes. */

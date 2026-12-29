@@ -4,7 +4,13 @@
  *
  * - a prompt containing `RUN:<command>` gets a `bash` tool call, and the
  *   request that carries its result gets "ran it";
+ * - a prompt containing `MCP:ok` or `MCP:fail` gets a call of the client's own
+ *   `check` tool (mock-mcp.mjs), which works or fails;
  * - a prompt containing `ASK` gets an `ask` tool call with one question;
+ * - a request whose last message says `STEERED` gets "steered answer", tool
+ *   results around it or not;
+ * - a prompt containing `PAUSE` streams one word, waits, then ends, so a
+ *   message can arrive during a turn's last step;
  * - a prompt containing `SLOW` streams one word, then holds the stream open
  *   until the request is aborted (for cancel);
  * - anything else gets "hello".
@@ -96,6 +102,21 @@ function stream(frames: Frame[], holdOpen?: AbortSignal): Response {
     return new Response(body, { headers: { "content-type": "text/event-stream" } });
 }
 
+/** Long enough for a client to see the first word and send a message back. */
+const PAUSE_MS = 500;
+
+function pausedReply(): Response {
+    const body = new ReadableStream({
+        async start(c) {
+            for (const [event, data] of [messageStart(), ...textFrames("first answer")]) c.enqueue(sse(event, data));
+            await Bun.sleep(PAUSE_MS);
+            for (const [event, data] of messageEnd("end_turn")) c.enqueue(sse(event, data));
+            c.close();
+        },
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+
 interface MessagesRequest {
     tools?: unknown[];
     messages: { role: string; content: unknown }[];
@@ -109,10 +130,14 @@ function lastUserText(req: MessagesRequest): string {
 function reply(req: MessagesRequest, signal: AbortSignal): Response {
     const last = lastUserText(req);
     const isTurn = Array.isArray(req.tools) && req.tools.length > 0;
+    if (isTurn && last.includes("STEERED")) return stream([messageStart(), ...textFrames("steered answer"), ...messageEnd("end_turn")]);
     if (isTurn && last.includes("tool_result")) return stream([messageStart(), ...textFrames("ran it"), ...messageEnd("end_turn")]);
     const run = /RUN:([^"\\]+)/.exec(last);
     if (isTurn && run) return stream([messageStart(), ...toolFrames("bash", { command: run[1] }), ...messageEnd("tool_use")]);
+    const check = /MCP:(ok|fail)/.exec(last);
+    if (isTurn && check) return stream([messageStart(), ...toolFrames("mcp__mock__check", { fail: check[1] === "fail" }), ...messageEnd("tool_use")]);
     if (isTurn && last.includes("ASK")) return stream([messageStart(), ...toolFrames("ask", COLOR_QUESTION), ...messageEnd("tool_use")]);
+    if (isTurn && last.includes("PAUSE")) return pausedReply();
     if (isTurn && last.includes("SLOW")) return stream([messageStart(), ...textFrames("thinking…")], signal);
     return stream([messageStart(), ...textFrames("hello"), ...messageEnd("end_turn")]);
 }

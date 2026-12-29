@@ -1,42 +1,39 @@
+import { parseCustomProviderId } from "@notshekhar/loop-core";
+
+interface ProviderText {
+    name: string;
+    /** What the sign-in list says after the name. */
+    detail: string;
+}
+
+const PROVIDERS: Record<string, ProviderText> = {
+    xai: { name: "xAI", detail: " (Grok) — OAuth subscription or API key" },
+    anthropic: { name: "Anthropic", detail: " — API key" },
+    openai: { name: "OpenAI", detail: " — Continue with ChatGPT (plan) or API key" },
+    "openai-chatgpt": { name: "ChatGPT", detail: " — using your ChatGPT plan" },
+    google: { name: "Google", detail: " — API key" },
+    openrouter: { name: "OpenRouter", detail: " — API key" },
+    "github-copilot": { name: "GitHub Copilot", detail: " — OAuth (device flow)" },
+    deepseek: { name: "DeepSeek", detail: " — API key" },
+    mistral: { name: "Mistral", detail: " — API key" },
+    glm: { name: "Zhipu GLM", detail: " (open.bigmodel.cn) — API key" },
+    zai: { name: "z.ai", detail: " (GLM, international) — API key" },
+    kimi: { name: "Kimi", detail: " (Moonshot AI) — API key" },
+    groq: { name: "Groq", detail: " — API key" },
+    cerebras: { name: "Cerebras", detail: " — API key" },
+    zenmux: { name: "ZenMux", detail: " (gateway, 200+ models) — API key" },
+    vercel: { name: "Vercel AI Gateway", detail: " (200+ models) — API key" },
+    bedrock: { name: "Amazon Bedrock", detail: " — AWS credentials, auto-detected (aws CLI / env / SSO)" },
+    ollama: { name: "Ollama", detail: " — local, no key (must be running)" },
+};
+
+/** The provider as a sign-in choice: its name and how it signs in; "" for one loop doesn't ship. */
 export function providerLabel(id: string): string {
-    switch (id) {
-        case "xai":
-            return "xAI (Grok) — OAuth subscription or API key";
-        case "anthropic":
-            return "Anthropic — API key";
-        case "openai":
-            return "OpenAI — Continue with ChatGPT (plan) or API key";
-        case "openai-chatgpt":
-            return "ChatGPT — using your ChatGPT plan";
-        case "google":
-            return "Google — API key";
-        case "openrouter":
-            return "OpenRouter — API key";
-        case "github-copilot":
-            return "GitHub Copilot — OAuth (device flow)";
-        case "deepseek":
-            return "DeepSeek — API key";
-        case "mistral":
-            return "Mistral — API key";
-        case "glm":
-            return "Zhipu GLM (open.bigmodel.cn) — API key";
-        case "zai":
-            return "z.ai (GLM, international) — API key";
-        case "kimi":
-            return "Kimi (Moonshot AI) — API key";
-        case "groq":
-            return "Groq — API key";
-        case "cerebras":
-            return "Cerebras — API key";
-        case "zenmux":
-            return "ZenMux (gateway, 200+ models) — API key";
-        case "vercel":
-            return "Vercel AI Gateway (200+ models) — API key";
-        case "bedrock":
-            return "Amazon Bedrock — AWS credentials, auto-detected (aws CLI / env / SSO)";
-        case "ollama":
-            return "Ollama — local, no key (must be running)";
-        default:
-            return "";
-    }
+    const known = PROVIDERS[id];
+    return known ? known.name + known.detail : "";
+}
+
+/** The provider's name alone; a custom gateway goes by the name the user gave it. */
+export function providerName(id: string): string {
+    return PROVIDERS[id]?.name ?? parseCustomProviderId(id) ?? id;
 }

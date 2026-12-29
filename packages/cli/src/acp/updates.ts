@@ -8,8 +8,9 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ContentBlock, SessionUpdate, ToolCall, Usage } from "@agentclientprotocol/sdk/unstable";
-import { contextTokensFromUsage, type TodoItem, type UsageBlock } from "@notshekhar/loop-core";
-import { describeToolCall, finishedContent, outputText, textContent, toolKind } from "./tool-view";
+import { contextTokensFromUsage, sumUsage, type TodoItem, type UsageBlock } from "@notshekhar/loop-core";
+import { failedCall, finishedCall } from "./tool-result";
+import { describeToolCall, toolKind } from "./tool-view";
 
 /** One event of a session's stream, as loop's RPC host broadcasts it. */
 export interface StreamPart {
@@ -119,7 +120,7 @@ export class SessionStream {
     announceCall(toolCallId: string, toolName: string, view: Omit<ToolCall, "toolCallId" | "status">): void {
         if (this.calls.has(toolCallId)) return;
         this.calls.set(toolCallId, { toolCallId, toolName, input: undefined, done: false });
-        this.send({ sessionUpdate: "tool_call", toolCallId, ...view, status: "pending" });
+        this.send({ sessionUpdate: "tool_call", toolCallId, ...(toolName ? { name: toolName } : {}), ...view, status: "pending" });
     }
 
     apply(part: StreamPart): void {
@@ -151,8 +152,7 @@ export class SessionStream {
             case "compact-end":
                 return this.onCompactEnd(data as { summary?: string; aborted?: boolean; error?: string });
             case "finish":
-                this.turnUsage = (data as { usage?: UsageBlock } | undefined)?.usage;
-                return;
+                return this.onFinish((data as { usage?: UsageBlock } | undefined)?.usage);
             case "error":
                 this.turnError ??= data;
                 return;
@@ -167,7 +167,7 @@ export class SessionStream {
     private onInputStart({ toolCallId, toolName }: { toolCallId?: string; toolName?: string }): void {
         if (!toolCallId || !toolName || this.calls.has(toolCallId)) return;
         this.calls.set(toolCallId, { toolCallId, toolName, input: undefined, done: false });
-        this.send({ sessionUpdate: "tool_call", toolCallId, title: toolName, kind: toolKind(toolName), status: "pending" });
+        this.send({ sessionUpdate: "tool_call", toolCallId, name: toolName, title: toolName, kind: toolKind(toolName), status: "pending" });
     }
 
     private onCall({ toolCallId, toolName, input }: { toolCallId?: string; toolName?: string; input?: unknown }): void {
@@ -194,14 +194,10 @@ export class SessionStream {
         const known = toolCallId ? this.calls.get(toolCallId) : undefined;
         if (!known) return;
         known.done = true;
-        const result = outputText(known.toolName, output);
         this.send({
             sessionUpdate: "tool_call_update",
             toolCallId: known.toolCallId,
-            status: "completed",
-            content: finishedContent(known.toolName, known.input, result, this.options.cwd),
-            // Text, not loop's object: fx reads a string rawOutput as the call's output.
-            rawOutput: result,
+            ...finishedCall(known.toolName, known.input, output, this.options.cwd),
         });
     }
 
@@ -209,13 +205,10 @@ export class SessionStream {
         const known = toolCallId ? this.calls.get(toolCallId) : undefined;
         if (!known) return;
         known.done = true;
-        const message = errorText(error);
         this.send({
             sessionUpdate: "tool_call_update",
             toolCallId: known.toolCallId,
-            status: "failed",
-            content: [textContent(message)],
-            rawOutput: message,
+            ...failedCall(errorText(error)),
         });
     }
 
@@ -230,6 +223,11 @@ export class SessionStream {
             size,
             cost: { amount: await this.options.sessionUsd(), currency: "USD" },
         });
+    }
+
+    /** One prompt can finish more than once: a late steered message is answered by a turn of its own. */
+    private onFinish(usage: UsageBlock | undefined): void {
+        if (usage) this.turnUsage = sumUsage(this.turnUsage, usage);
     }
 
     private onCompactStart(): void {

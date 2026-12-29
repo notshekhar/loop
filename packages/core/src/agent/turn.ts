@@ -4,7 +4,6 @@
  * turn/; this file only runs them in order. The provider-shaping and per-step
  * accrual it shares with runSubagent live in model-call.ts.
  */
-import type { ModelMessage } from "ai";
 import { getModel, parseModelId } from "../providers";
 import { getCatalog, modelInfoIn } from "../catalog";
 import { DEFAULT_AUTO_COMPACT_THRESHOLD, getSetting } from "../settings";
@@ -36,8 +35,9 @@ import {
     MidTurnCompaction,
     type TurnCompactionDeps,
 } from "./turn/compaction";
-import { createMessageBuilder } from "./turn/messages";
+import { createMessageBuilder, type SentPrompt } from "./turn/messages";
 import { openTurnStream, turnProviderOptions, type TurnRequest } from "./turn/model-request";
+import { SteeringIntake } from "./turn/steering";
 import { createPrepareStep } from "./turn/step-notices";
 import { StepPersister } from "./turn/step-persistence";
 import { TurnStreamState } from "./turn/stream-state";
@@ -139,7 +139,7 @@ async function runTurnInner(opts: RunTurnOptions): Promise<void> {
         turnContext: turn.turnContext,
     });
 
-    const state = await streamTurn(opts, turn, createMessageBuilder(opts.session, attachments, injected));
+    const state = await streamTurn(opts, turn, [{ input: opts.userInput, attachments, injected }]);
 
     scheduleTurnRecap(opts, state.assistantText, state.toolsUsed);
     scheduleIdleCompaction({
@@ -240,7 +240,7 @@ function resolveMaxSteps(opts: RunTurnOptions): number {
 async function streamTurn(
     opts: RunTurnOptions,
     turn: PreparedTurn,
-    buildMessages: () => ModelMessage[],
+    sent: SentPrompt[],
 ): Promise<TurnStreamState> {
     const { session, modelId, cwd, abortSignal, tracker, emitter } = opts;
     // Mail between threads outside a team is the thread's own turn, not team spend.
@@ -253,6 +253,9 @@ async function streamTurn(
         turn.modelInfo,
         turn.compaction,
     );
+    const steering = opts.steering
+        ? new SteeringIntake(opts, opts.steering, turn.modelInfo, persister, sent)
+        : undefined;
     const overflow = { recovered: false };
     const state = new TurnStreamState(
         emitter,
@@ -261,6 +264,7 @@ async function streamTurn(
         // Not reported yet: the attempt loop may still recover from it.
         (err) => isRetryableStreamError(err) || (!overflow.recovered && isContextOverflowError(err)),
         () => midTurn.dueAt !== undefined,
+        () => steering?.announce(),
     );
     const hooks = {
         toolsForTurn: turn.toolsForTurn,
@@ -270,6 +274,7 @@ async function streamTurn(
             persister,
             toolsForTurn: turn.toolsForTurn,
             basePrepareStep: turn.request.call.prepareStep,
+            steering,
         }),
         midTurn,
         timing: persister.timing,
@@ -285,10 +290,12 @@ async function streamTurn(
         emitter,
         abortSignal,
         maxSteps: resolveMaxSteps(opts),
-        buildMessages,
+        buildMessages: createMessageBuilder(session, sent),
         openStream: (messages, remainingSteps) => openTurnStream(turn.request, hooks, messages, remainingSteps),
         overflow,
     });
+    // Taken for a step that never began (the request failed): saved, so clients hear of it.
+    steering?.announce();
     await settleTranscript(opts, turn, { billing, ledgerSource, state, persister });
     return state;
 }

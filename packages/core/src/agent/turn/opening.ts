@@ -5,7 +5,7 @@
  */
 import { getCatalog, modelInfoIn } from "../../catalog";
 import { getSetting } from "../../settings";
-import type { Entry } from "../../types";
+import type { Entry, ModelInfo } from "../../types";
 import { extractImagesFromInput, filterAttachmentsByModalities } from "../images";
 import { runHooks, type HookOutcome } from "../hooks";
 import { runBeforeTurn } from "../turn-middleware";
@@ -31,12 +31,16 @@ export interface TurnAttachments {
  * what this model's catalog modalities accept. Rejected paths go back into
  * the text so the reference reaches the model instead of vanishing.
  */
-export async function resolveAttachments(opts: RunTurnOptions): Promise<TurnAttachments> {
-    const { userInput, cwd, modelId, emitter } = opts;
-    const extracted = extractImagesFromInput(userInput, cwd);
+export function attachmentsOf(
+    input: string,
+    cwd: string,
+    modelId: string,
+    modelInfo: ModelInfo | undefined,
+): TurnAttachments {
+    const extracted = extractImagesFromInput(input, cwd);
     const { allowed: images, rejected } = filterAttachmentsByModalities(
         extracted.images,
-        modelInfoIn(await getCatalog(), modelId)?.modalities,
+        modelInfo?.modalities,
         modelId.split("/")[0],
     );
     let textWithoutPaths = extracted.textWithoutPaths;
@@ -46,13 +50,21 @@ export async function resolveAttachments(opts: RunTurnOptions): Promise<TurnAtta
         const missing = rejected.map((r) => r.path).filter((p) => !textWithoutPaths.includes(p));
         textWithoutPaths = [textWithoutPaths, ...missing].filter(Boolean).join("\n");
     }
+    return { images, textWithoutPaths };
+}
+
+/** The opening prompt's attachments, announced to clients. */
+export async function resolveAttachments(opts: RunTurnOptions): Promise<TurnAttachments> {
+    const { userInput, cwd, modelId, emitter } = opts;
+    const attachments = attachmentsOf(userInput, cwd, modelId, modelInfoIn(await getCatalog(), modelId));
+    const { images } = attachments;
     if (images.length > 0) {
         emitter.emit(
             "attached-images",
             images.map((i) => i.path),
         );
     }
-    return { images, textWithoutPaths };
+    return attachments;
 }
 
 /** Report a turn that ends before it starts; every early return emits finish. */
@@ -61,15 +73,20 @@ export function endTurnEarly(opts: RunTurnOptions, error?: string): void {
     opts.emitter.emit("finish", { usage: undefined });
 }
 
+/** A prompt's way past the gates: context to send along, or why it was refused. */
+export interface PromptGate {
+    additionalContext?: string;
+    refusal?: string;
+}
+
 /**
- * UserPromptSubmit hooks, then extension onBeforeTurn — either may block the
- * turn. Returns the hook outcome (its additionalContext rides the model-bound
- * messages), or null when the turn was blocked and has already been ended.
+ * UserPromptSubmit hooks, then extension onBeforeTurn — either may refuse the
+ * prompt. The hooks' additionalContext rides the model-bound message.
  *
  * Hooks are skipped for Stop-hook continuations (hookDepth > 0) — those are
  * synthetic turns, and Claude Code doesn't fire UserPromptSubmit for them.
  */
-export async function runPromptGates(opts: RunTurnOptions): Promise<HookOutcome | null> {
+export async function checkPrompt(opts: RunTurnOptions): Promise<PromptGate> {
     const { session, userInput, cwd } = opts;
     const promptHooks: HookOutcome =
         (opts.hookDepth ?? 0) === 0
@@ -81,10 +98,7 @@ export async function runPromptGates(opts: RunTurnOptions): Promise<HookOutcome 
               )
             : { block: false, messages: [], terminalSequences: [] };
     forwardHookOutput(opts, promptHooks);
-    if (promptHooks.block) {
-        endTurnEarly(opts, `prompt blocked by hook: ${promptHooks.reason}`);
-        return null;
-    }
+    if (promptHooks.block) return { refusal: `prompt blocked by hook: ${promptHooks.reason}` };
     const allowed = await runBeforeTurn({
         input: userInput,
         cwd,
@@ -92,11 +106,16 @@ export async function runPromptGates(opts: RunTurnOptions): Promise<HookOutcome 
         agent: opts.agent ?? "default",
         modelId: opts.modelId,
     });
-    if (!allowed) {
-        endTurnEarly(opts, "turn blocked by extension");
-        return null;
-    }
-    return promptHooks;
+    if (!allowed) return { refusal: "turn blocked by extension" };
+    return { additionalContext: promptHooks.additionalContext };
+}
+
+/** The opening prompt's gates; null when it was refused, and the turn has already been ended. */
+export async function runPromptGates(opts: RunTurnOptions): Promise<PromptGate | null> {
+    const gate = await checkPrompt(opts);
+    if (!gate.refusal) return gate;
+    endTurnEarly(opts, gate.refusal);
+    return null;
 }
 
 export function forwardHookOutput(opts: RunTurnOptions, outcome: HookOutcome): void {

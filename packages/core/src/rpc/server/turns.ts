@@ -1,4 +1,4 @@
-import { runTurn } from "../../agent";
+import { runTurn, SteeringInbox } from "../../agent";
 import { agentExists } from "../../agent/agents";
 import { THINKING_LEVELS, type ThinkingLevel } from "../../agent/thinking";
 import { runInSession } from "../../host/session-scope";
@@ -66,6 +66,8 @@ export class TurnRunner {
      */
     start(id: string, ctx: ActiveSession, input: string, opts: TurnOptions): void {
         this.contexts.setRunning(id, ctx, true);
+        const steering = new SteeringInbox();
+        ctx.steering = steering;
         // run async; events stream via notifications
         // Inside runInSession so the ask tool can tell which session
         // is asking — it follows the call through every await.
@@ -82,6 +84,7 @@ export class TurnRunner {
                 ...(opts.agent ? { agent: opts.agent } : {}),
                 ...(opts.team ? { team: opts.team } : {}),
                 ...(opts.btw ? { btw: opts.btw } : {}),
+                steering,
             })
                 .catch((err) => {
                     // Same channel + shape as the emitter's "error" event, so a
@@ -89,12 +92,23 @@ export class TurnRunner {
                     // (not just the sender): every watcher needs the turn end.
                     broadcast(id, ctx, { type: "error", data: String(err) });
                 })
-                .finally(() => this.afterTurn(id, ctx)),
+                .finally(() => this.afterTurn(id, ctx, opts)),
         );
     }
 
-    /** The turn ended: run queued team mail, or wake the inbox for what came late. */
-    private afterTurn(id: string, ctx: ActiveSession): void {
+    /**
+     * The turn ended: answer what was steered in too late for its last step,
+     * else run queued team mail, or wake the inbox for what came late.
+     */
+    private afterTurn(id: string, ctx: ActiveSession, { modelId, thinking, agent }: TurnOptions): void {
+        // Unset by a stop, whose messages are the client's to send again.
+        const late = ctx.steering?.takeAll() ?? [];
+        ctx.steering = undefined;
+        if (late.length > 0) {
+            // Still running to every client: they were told the message joined this turn.
+            this.start(id, ctx, late.join("\n\n"), { modelId, thinking, agent });
+            return;
+        }
         this.contexts.setRunning(id, ctx, false);
         // A queued turn turned down (its team stopped) makes way for the next.
         for (let next = ctx.pendingTeam?.shift(); next; next = ctx.pendingTeam?.shift()) {

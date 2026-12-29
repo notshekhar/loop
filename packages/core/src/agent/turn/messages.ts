@@ -5,40 +5,55 @@ import type { TurnAttachments } from "./opening";
 
 type UserPart = { type: "text"; text: string } | { type: "file"; data: Buffer; mediaType: string };
 
+/** A user message as sent: what the transcript keeps, and the decorations it never does. */
+export interface SentPrompt {
+    /** Verbatim, as saved. */
+    input: string;
+    attachments: TurnAttachments;
+    /** Hook + extension context. */
+    injected: string;
+}
+
+/** The model-bound copy of a prompt. */
+export function promptMessage({ input, attachments, injected }: SentPrompt): ModelMessage {
+    const message: ModelMessage =
+        attachments.images.length > 0 ? withImages(attachments) : { role: "user", content: input };
+    return injected ? withHookContext(message, injected) : message;
+}
+
 /**
- * The model-bound message array: the session's transcript plus the two
- * decorations that never belong in it (image parts, hook context).
+ * The model-bound message array: the session's transcript, with this turn's
+ * prompts — the one that opened it, then any steered in — decorated.
  *
  * A function rather than a value because a resumed stream has to rebuild it —
  * the completed steps of the failed attempt are in the session by then, and
- * the decorations must land on the same last user message they did the first
- * time, or the prompt-cache prefix moves.
- *
- * `injected` is hook + extension context, computed once up front so a resume
- * reuses it rather than re-running middleware mid-turn.
+ * the decorations must land on the same messages they did the first time, or
+ * the prompt-cache prefix moves. So each prompt is found by its text, newest
+ * first: a message steered in, or team mail, may be the last one by now.
  */
-export function createMessageBuilder(
-    session: Session,
-    attachments: TurnAttachments,
-    injected: string,
-): () => ModelMessage[] {
+export function createMessageBuilder(session: Session, sent: readonly SentPrompt[]): () => ModelMessage[] {
     return () => {
         const messages = toModelMessages(session);
-        const last = lastUserIndex(messages);
-        if (last < 0) return messages;
-        if (attachments.images.length > 0) messages[last] = withImages(attachments);
-        if (injected) messages[last] = withHookContext(messages[last], injected);
+        let end = messages.length;
+        for (const prompt of sent.toReversed()) {
+            const at = lastIndexOfPrompt(messages, prompt.input, end);
+            if (at < 0) continue;
+            messages[at] = promptMessage(prompt);
+            end = at;
+        }
         return messages;
     };
 }
 
-function lastUserIndex(messages: ModelMessage[]): number {
-    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].role === "user") return i;
+function lastIndexOfPrompt(messages: readonly ModelMessage[], input: string, end: number): number {
+    for (let i = end - 1; i >= 0; i--) {
+        if (messages[i].role === "user" && messages[i].content === input) return i;
+    }
     return -1;
 }
 
 /**
- * The last user message as a multipart array so vision models see the image.
+ * A user message as a multipart array so vision models see the image.
  * AI SDK v6+ attachment shape: a `file` part with the bytes as `data` and an
  * IANA `mediaType` (the older `image` part is deprecated).
  */
@@ -51,9 +66,8 @@ function withImages({ images, textWithoutPaths }: TurnAttachments): ModelMessage
 
 /**
  * Hook-injected context rides only the model-bound copy, never the
- * transcript, and always the LAST user message even when it is already a
- * parts array — an earlier message would rewrite history and bust the
- * prompt-cache prefix.
+ * transcript, and only a message of the running turn — an earlier one would
+ * rewrite history and bust the prompt-cache prefix.
  */
 function withHookContext(message: ModelMessage, injected: string): ModelMessage {
     const block = `<hook-context>\n${injected}\n</hook-context>`;

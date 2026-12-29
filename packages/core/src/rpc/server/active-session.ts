@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import type { Session } from "../../sessions";
-import { CostTracker } from "../../agent";
+import { CostTracker, type SteeringInbox } from "../../agent";
 import { emptyTranscript, fromEntries, type Transcript, type TranscriptTodo } from "../../transcript";
 import { latestTodos } from "../../tools/todo";
 import type { TeamTurnMeta } from "../../teams";
@@ -51,6 +51,8 @@ export interface ActiveSession {
      * later events — none of them rebuilds a turn from history on its own.
      */
     transcript: Transcript;
+    /** Takes messages into the turn running here; unset when nothing running can (idle, stopped, compacting). */
+    steering?: SteeringInbox;
     /** Team turns handed over while one was running — run next (teams/). */
     pendingTeam?: Array<{ input: string; team: TeamTurnMeta }>;
 }
@@ -90,6 +92,7 @@ export function transcriptOf(session: Session, running: boolean): Transcript {
 /** Stop whatever this context is running and arm a fresh signal for the next turn. */
 export function abortTurn(ctx: ActiveSession): void {
     ctx.abort.abort();
+    ctx.steering = undefined;
     ctx.abort = new AbortController();
 }
 

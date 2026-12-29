@@ -4,6 +4,7 @@ import type { ThinkingLevel } from "../thinking";
 import type { Session } from "../../sessions";
 import type { BtwMeta } from "../../types";
 import type { TeamTurnMeta } from "../../teams";
+import type { SteeringInbox } from "./steering";
 
 export interface RunTurnOptions {
     session: Session;
@@ -29,4 +30,6 @@ export interface RunTurnOptions {
     team?: TeamTurnMeta;
     /** The user's question opening a `/btw` side thread (sessions/btw.ts). */
     btw?: BtwMeta;
+    /** Where messages sent while this turn runs arrive (steering.ts). */
+    steering?: SteeringInbox;
 }

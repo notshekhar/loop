@@ -140,18 +140,11 @@ export function textContent(text: string): ToolCallContent {
 /** Everything a client draws for a call from its input alone. */
 export function describeToolCall(toolName: string, input: unknown, cwd: string) {
     return {
+        name: toolName,
         title: toolTitle(toolName, input),
         kind: toolKind(toolName),
         rawInput: input,
         locations: toolLocations(input, cwd),
         content: toolDiffs(toolName, input, cwd),
     };
-}
-
-/**
- * A finished call's content. An update's `content` replaces the call's, so
- * the diff is repeated alongside the result text or the client would lose it.
- */
-export function finishedContent(toolName: string, input: unknown, resultText: string, cwd: string): ToolCallContent[] {
-    return [...toolDiffs(toolName, input, cwd), ...(resultText ? [textContent(resultText)] : [])];
 }

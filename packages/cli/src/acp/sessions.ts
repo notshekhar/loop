@@ -100,6 +100,7 @@ export class AcpSessions {
                     args: ["--login"],
                 },
             ],
+            _meta: { steering: { supported: true } },
             agentInfo: { name: PRODUCT_NAME, title: PRODUCT_NAME, version: this.version },
         };
     }

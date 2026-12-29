@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { allowOnce, fakeHome, MODEL, withLoopAcp, type FakeHome } from "./acp-process";
 import { startFakeModel } from "./fake-model";
+import { STEER_METHOD } from "../../src/acp/steering";
 
 const model = startFakeModel();
 afterAll(() => model.stop());
@@ -22,6 +23,8 @@ describe("loop acp", () => {
             const created = await agent.request("session/new", { cwd: home.project, mcpServers: [] });
             const modelOption = created.configOptions?.find((o) => o.category === "model");
             expect(modelOption).toMatchObject({ type: "select", currentValue: MODEL });
+            // Flat, each model naming its provider: here the user's own gateway.
+            expect(modelOption).toMatchObject({ options: expect.arrayContaining([{ value: MODEL, name: "fixture / fixture" }]) });
             expect(created.configOptions?.map((o) => o.category)).toEqual(["model", "thought_level", "mode"]);
 
             // fx opens sessions just to read the model list: those must not be saved.
@@ -53,7 +56,7 @@ describe("loop acp", () => {
                 const [asked] = seen.permissions;
                 expect(asked?.options.map((o) => o.optionId)).toEqual(["once", "always", "never", "deny"]);
                 const call = seen.of(sessionId, "tool_call").find((c) => c.toolCallId === asked?.toolCall.toolCallId);
-                expect(call).toMatchObject({ kind: "execute" });
+                expect(call).toMatchObject({ kind: "execute", name: "bash" });
                 const settled = seen.of(sessionId, "tool_call_update").filter((u) => u.toolCallId === call?.toolCallId);
                 expect(settled.at(-1)).toMatchObject({ status: "completed" });
                 expect(String(settled.at(-1)?.rawOutput)).toContain("acp-ok");
@@ -107,6 +110,65 @@ describe("loop acp", () => {
             const running = agent.request("session/prompt", { sessionId, prompt: text("SLOW please") });
             while (seen.of(sessionId, "agent_message_chunk").length === 0) await Bun.sleep(20);
             await agent.notify("session/cancel", { sessionId });
+            expect((await running).stopReason).toBe("cancelled");
+        });
+    }, 30_000);
+
+    test("a message steered in mid-turn is read at the next step of the same turn", async () => {
+        home = fakeHome(model.url);
+        await withLoopAcp(home, async (agent, seen) => {
+            const { sessionId } = await agent.request("session/new", { cwd: home.project, mcpServers: [] });
+            model.requests.length = 0;
+            const running = agent.request("session/prompt", { sessionId, prompt: text("RUN:sleep 1") });
+            while (seen.of(sessionId, "tool_call").length === 0) await Bun.sleep(20);
+            expect(await agent.request(STEER_METHOD, { sessionId, prompt: text("STEERED now") })).toEqual({ outcome: "injected" });
+            expect((await running).stopReason).toBe("end_turn");
+
+            const steps = model.requests.filter((r) => (r.tools?.length ?? 0) > 0);
+            expect(steps).toHaveLength(2);
+            expect(JSON.stringify(steps[1]?.messages.at(-1))).toContain("STEERED now");
+            const said = seen.of(sessionId, "agent_message_chunk").map((c) => (c.content as { text: string }).text);
+            expect(said.join("")).toBe("steered answer");
+        });
+        // Saved where the model read it: after the tool's result, before the answer to it.
+        await withLoopAcp(home, async (agent, seen) => {
+            const [saved] = (await agent.request("session/list", {})).sessions;
+            const sessionId = saved!.sessionId;
+            await agent.request("session/load", { sessionId, cwd: home.project, mcpServers: [] });
+            const kinds = seen.updates
+                .map((n) => n.update.sessionUpdate)
+                .filter((kind) => kind === "tool_call" || kind.endsWith("message_chunk"));
+            expect(kinds).toEqual(["user_message_chunk", "tool_call", "user_message_chunk", "agent_message_chunk"]);
+        });
+    }, 30_000);
+
+    test("a message steered in during the last step is answered before the prompt ends", async () => {
+        home = fakeHome(model.url);
+        await withLoopAcp(home, async (agent, seen) => {
+            const { sessionId } = await agent.request("session/new", { cwd: home.project, mcpServers: [] });
+            const running = agent.request("session/prompt", { sessionId, prompt: text("PAUSE") });
+            while (seen.of(sessionId, "agent_message_chunk").length === 0) await Bun.sleep(20);
+            expect(await agent.request(STEER_METHOD, { sessionId, prompt: text("STEERED late") })).toEqual({ outcome: "injected" });
+            const done = await running;
+            expect(done.stopReason).toBe("end_turn");
+            // Both answers' tokens, under a new message id for the second.
+            expect(done.usage).toMatchObject({ inputTokens: 20, outputTokens: 6 });
+            const chunks = seen.of(sessionId, "agent_message_chunk");
+            expect(chunks.map((c) => (c.content as { text: string }).text)).toEqual(["first answer", "steered answer"]);
+            expect(new Set(chunks.map((c) => c.messageId)).size).toBe(2);
+        });
+    }, 30_000);
+
+    test("an idle or stopped session asks for a prompt instead of taking a steered message", async () => {
+        home = fakeHome(model.url);
+        await withLoopAcp(home, async (agent, seen) => {
+            const { sessionId } = await agent.request("session/new", { cwd: home.project, mcpServers: [] });
+            const steer = () => agent.request(STEER_METHOD, { sessionId, prompt: text("STEERED") });
+            expect(await steer()).toEqual({ outcome: "promptRequired" });
+            const running = agent.request("session/prompt", { sessionId, prompt: text("SLOW please") });
+            while (seen.of(sessionId, "agent_message_chunk").length === 0) await Bun.sleep(20);
+            await agent.notify("session/cancel", { sessionId });
+            expect(await steer()).toEqual({ outcome: "promptRequired" });
             expect((await running).stopReason).toBe("cancelled");
         });
     }, 30_000);
@@ -171,6 +233,30 @@ describe("loop acp", () => {
             await expect(
                 agent.request("session/set_config_option", { sessionId, configId: "model", value: "nope/model" }),
             ).rejects.toThrow("Model not available");
+        });
+    }, 30_000);
+
+    test("a call of the client's own MCP tool reports its text, its picture and whether it failed, live and replayed", async () => {
+        home = fakeHome(model.url);
+        const mock = { name: "mock", command: process.execPath, args: [join(import.meta.dir, "mock-mcp.mjs")], env: [] };
+        const picture = { type: "content", content: { type: "image", data: "aGk=", mimeType: "image/png" } };
+        const worked = { status: "completed", rawOutput: '{"id":"a1"}', content: expect.arrayContaining([picture]) };
+        const failed = { status: "failed", rawOutput: "no such thing" };
+
+        const sessionId = await withLoopAcp(home, async (agent, seen) => {
+            const { sessionId } = await agent.request("session/new", { cwd: home.project, mcpServers: [mock] });
+            const lastUpdate = async (prompt: string) => {
+                await agent.request("session/prompt", { sessionId, prompt: text(prompt) });
+                return seen.of(sessionId, "tool_call_update").at(-1);
+            };
+            expect(await lastUpdate("MCP:ok")).toMatchObject(worked);
+            expect(await lastUpdate("MCP:fail")).toMatchObject(failed);
+            expect(seen.of(sessionId, "tool_call")[0]).toMatchObject({ name: "mcp__mock__check" });
+            return sessionId;
+        });
+        await withLoopAcp(home, async (agent, seen) => {
+            await agent.request("session/load", { sessionId, cwd: home.project, mcpServers: [mock] });
+            expect(seen.of(sessionId, "tool_call")).toMatchObject([worked, failed]);
         });
     }, 30_000);
 });

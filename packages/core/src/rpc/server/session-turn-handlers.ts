@@ -13,6 +13,7 @@ type TurnHost = Pick<RpcHost, "contexts" | "turns" | "asks" | "approvals" | "ann
 export function sessionTurnHandlers(host: TurnHost): HandlerTable {
     return {
         "session.send": (params) => sendTurn(host, params),
+        "session.steer": (params) => steerTurn(host, params),
         "session.btw": (params, transport) => askBtw(host, params, transport),
         "session.cancel": (params) => {
             const id = String(params.sessionId);
@@ -28,15 +29,34 @@ export function sessionTurnHandlers(host: TurnHost): HandlerTable {
     };
 }
 
-function sendTurn(host: TurnHost, params: Record<string, unknown>) {
-    const id = String(params.sessionId);
-    // Nothing to say is a client bug, not a turn: running it put an
-    // empty user message in the transcript and sent the model the
-    // conversation with nothing new at the end.
+/**
+ * Nothing to say is a client bug, not a turn: running it put an empty user
+ * message in the transcript and sent the model the conversation with nothing
+ * new at the end.
+ */
+function requireMessage(method: string, params: Record<string, unknown>): void {
     const hasImages = Array.isArray(params.images) && params.images.length > 0;
     if (String(params.input ?? "").trim() === "" && !hasImages) {
-        throw new Error("session.send needs a message: `input` is empty and there are no images");
+        throw new Error(`${method} needs a message: \`input\` is empty and there are no images`);
     }
+}
+
+/**
+ * A message for the turn that is running, which reads it at its next step.
+ * `promptRequired` when no turn here can take it — nothing runs, it was
+ * stopped, or the TUI runs it: send it with `session.send` instead.
+ */
+function steerTurn(host: TurnHost, params: Record<string, unknown>): { outcome: "injected" | "promptRequired" } {
+    requireMessage("session.steer", params);
+    const inbox = host.contexts.get(String(params.sessionId))?.steering;
+    if (!inbox) return { outcome: "promptRequired" };
+    inbox.add(String(params.input ?? "") + writeAttachmentPayloads(params.images));
+    return { outcome: "injected" };
+}
+
+function sendTurn(host: TurnHost, params: Record<string, unknown>) {
+    const id = String(params.sessionId);
+    requireMessage("session.send", params);
     // Remote clients (web UI) attach images as base64 payloads: each
     // is written to a temp file and referenced with the same
     // [image:<path>] sentinel paste/drag produces in the TUI, so the

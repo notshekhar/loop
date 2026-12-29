@@ -55,6 +55,8 @@ export class TurnStreamState {
         private readonly recoverable: (err: unknown) => boolean,
         /** Whether the stream was stopped for a mid-turn compaction. */
         private readonly compactionDue: () => boolean,
+        /** Told as each step's output begins to arrive. */
+        private readonly onStepStarted: () => void,
     ) {}
 
     /** Text or reasoning of the interrupted step has streamed. */
@@ -76,6 +78,8 @@ export class TurnStreamState {
             this.persister.timing.outputSeen();
         }
         switch (part.type) {
+            case "start-step":
+                return this.onStepStarted();
             case "text-delta":
                 return this.onText(part.text);
             case "reasoning-delta":

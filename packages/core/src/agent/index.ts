@@ -4,6 +4,7 @@
  * model-call.ts.
  */
 export { runTurn, stepMessagesToEntries, type RunTurnOptions } from "./turn";
+export { SteeringInbox } from "./turn/steering";
 export {
     buildAgentCallConfig,
     createStepBilling,
@@ -12,7 +13,7 @@ export {
     type AgentCallConfig,
     type StepBilling,
 } from "./model-call";
-export { CostTracker, contextTokensFromUsage, stampUsageCost, type AddContext } from "./cost";
+export { CostTracker, contextTokensFromUsage, stampUsageCost, sumUsage, type AddContext } from "./cost";
 export { buildSteakGrid, type SteakGrid, type SteakOptions, type SteakStats } from "./steak";
 export { runCompact, CompactAbortedError } from "./compact";
 export { runRecap, isRecapPayload, RECAP_KIND, type RecapPayload } from "./recap";

@@ -4,7 +4,7 @@
  * and Zed read the categories — `model`, `thought_level`, `mode` — to draw
  * their pickers. Every choice applies from the session's next turn.
  */
-import type { SessionConfigOption, SessionConfigSelectGroup } from "@agentclientprotocol/sdk/unstable";
+import type { SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
 import {
     getCatalog,
     getProjectModel,
@@ -15,6 +15,7 @@ import {
     type ModelInfo,
     type ThinkingLevel,
 } from "@notshekhar/loop-core";
+import { providerName } from "../interactive/provider-labels";
 
 export const MODEL_OPTION = "model";
 export const EFFORT_OPTION = "effort";
@@ -59,23 +60,28 @@ export async function isSelectableModel(modelId: string): Promise<boolean> {
     return (await usableModels()).some((m) => m.id === modelId);
 }
 
+/** How the catalog marks a gateway's models (`OR · GPT-5`), said in full by the provider's name. */
+const GATEWAY_MARK = /^(?:OR|ZM|VG|Copilot) · /;
+
+/**
+ * `OpenRouter / GPT-5`, as opencode names its models: two providers serve the
+ * same model, and clients flatten option groups, so the name has to say which.
+ */
+function modelLabel(model: ModelInfo): string {
+    return `${providerName(model.provider)} / ${model.name.replace(GATEWAY_MARK, "")}`;
+}
+
 async function modelOption(current: string): Promise<SessionConfigOption> {
-    const groups = new Map<string, SessionConfigSelectGroup>();
-    for (const model of await usableModels()) {
-        const group = groups.get(model.provider) ?? { group: model.provider, name: model.provider, options: [] };
-        group.options.push({ value: model.id, name: model.name });
-        groups.set(model.provider, group);
-    }
+    const options = (await usableModels()).map((model) => ({ value: model.id, name: modelLabel(model) }));
     // The session's model stays selectable even if the catalog has since dropped it.
-    const known = [...groups.values()].some((g) => g.options.some((o) => o.value === current));
-    if (!known) groups.set("current", { group: "current", name: "Current", options: [{ value: current, name: current }] });
+    if (!options.some((option) => option.value === current)) options.push({ value: current, name: current });
     return {
         id: MODEL_OPTION,
         name: "Model",
         category: "model",
         type: "select",
         currentValue: current,
-        options: [...groups.values()],
+        options,
     };
 }
 

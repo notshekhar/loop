@@ -20,6 +20,7 @@ const RPC_METHODS = [
     "session.messages",
     "session.open",
     "session.send",
+    "session.steer",
     "session.cancel",
     "session.compact",
     "session.rename",
